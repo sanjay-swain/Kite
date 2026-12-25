@@ -1,0 +1,63 @@
+# Dynamics Design
+
+Status: documents `dynamics.rs`, `sources.rs`, `sources/gravity_source.rs`, and `newton_euler.rs`. `gauss_seidel.rs` is deferred until the constraint solver is reimplemented.
+
+## Responsibility and dependencies
+
+`dynamics` evaluates accelerations from `system` properties, current states, and elapsed simulation time. It does not advance states; `integrator` consumes the derivatives to do that. The dependency direction keeps `system` below `dynamics`, with `integrator` above it.
+
+## Force sources
+
+Force sources are the extension point for effects such as constant gravity, orbital gravity, and drag. They contribute **loads**, not just a single force vector.
+
+In the current API, `ForceSource::compute_loads` receives:
+
+- Body properties and current states.
+- `t`, the elapsed simulation time in seconds.
+- A mutable slice of per-body `Load` values.
+
+A source may add forces and pure torques to those loads. `NewtonEuler` currently clears its load buffers before calling each source once, then computes accelerations from the accumulated loads. This keeps effect-specific logic out of the integrator and allows time-dependent loads.
+
+`Dynamics::set_force_sources` intentionally replaces the complete source collection on every call; passing an empty vector clears all sources. This is a trait-wide contract, distinguishing `set` from an additive operation.
+
+Properties and states are immutable inputs; only per-body loads are mutable. Sources therefore cannot change mass, inertia, or states through the current API.
+
+
+TODO: Revisit source and property ownership and borrowing to support source-driven changes to mass or other properties in the future.
+
+### Gravity sources
+
+`ConstantGravity` supplies a uniform world-frame acceleration. `BasicEarthGravity` instead uses world-frame position relative to the origin to supply inverse-square attraction toward that origin. Both multiply acceleration by mass and apply the resulting force at the center of mass, adding no torque. Both currently ignore elapsed time.
+
+Under the crate's SI convention, acceleration is in m/s², positions in metres, masses in kilograms, and forces in newtons. The Earth gravitational parameter is `3.986e14 m³/s²`.
+
+TODO: Define and enforce the valid domain for `BasicEarthGravity`, which is intended for orbital mechanics around Earth. The origin is invalid; decide whether positions below Earth's surface should also be rejected and whether violations should cause an intentional panic or another error mechanism. The current implementation has no domain check and divides by zero at the origin.
+
+TODO: Add direct tests for both gravity sources, including direction and magnitude for `BasicEarthGravity` and domain behavior once decided. Current `ConstantGravity` coverage is indirect through `NewtonEuler`.
+
+## Newton-Euler evaluation
+
+Each evaluation clears the load buffers, calls force sources in registration order, and computes linear acceleration as world-frame force times inverse mass. Caller-supplied and constraint-solver loads are not currently included.
+
+The angular calculation currently uses world-frame `Load::torque()` directly alongside body-frame inertia and angular velocity, then stores the result as body-frame angular acceleration. This mixes the frame conventions established in `system.md`.
+
+TODO: Resolve the rotational frame mismatch in `NewtonEuler` without changing the `system` frame contracts. Add rotational tests with non-identity orientations; current tests in `newton_euler.rs` do not cover this case.
+
+## Implementation selection
+
+`DynamicsKind` currently provides `NewtonEuler` as the only and default implementation. Derivative evaluation remains separate from state advancement.
+
+## Body-count invariant
+
+All body-indexed collections are assumed to have equal lengths and consistent body ordering. This architecture-wide invariant applies to `Dynamics`, `ForceSource`, and other implementations. Ownership, rather than runtime length checks, is intended to guarantee it.
+
+Implementations may assume equal lengths. The current ownership model does not yet enforce that assumption, so mismatched external calls can still cause panics.
+
+TODO: After the current documentation pass, enforce this invariant through ownership across the architecture. Test construction and preservation at the ownership boundary rather than adding runtime checks or permanent mismatch-panic tests.
+
+
+## Future ideas
+
+These are rough possibilities, not planned work:
+
+- Alternative dynamics formulations, such as Lagrangian mechanics, might use different source abstractions—for example, a potential-oriented `FieldSource`. The same effect could implement multiple source traits so each formulation can consume the representation it needs.

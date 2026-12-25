@@ -1,3 +1,7 @@
+//! Gravity sources using SI units.
+//!
+//! The sources apply world-frame forces at each body's center of mass.
+
 use crate::{
     dynamics::sources::ForceSource,
     system::{
@@ -8,13 +12,19 @@ use crate::{
 };
 use glam::{DQuat, DVec3};
 
+/// Applies the same gravitational acceleration to every body.
+///
+/// Force is calculated as mass times `acceleration` and applied at each
+/// body's center of mass.
 pub struct ConstantGravity {
-    pub field: DVec3,
+    /// World-frame acceleration in metres per second squared (m/s²).
+    pub acceleration: DVec3,
 }
 
 impl ConstantGravity {
-    pub fn new(field: DVec3) -> Self {
-        ConstantGravity { field }
+    /// Creates a source with the given world-frame acceleration in m/s².
+    pub fn new(acceleration: DVec3) -> Self {
+        ConstantGravity { acceleration }
     }
 }
 
@@ -29,7 +39,7 @@ impl ForceSource for ConstantGravity {
         for i in 0..states.len() {
             loads[i].add_force(
                 Force {
-                    vector: self.field * properties.mass(BodyId::new(i)),
+                    vector: self.acceleration * properties.mass(BodyId::new(i)),
                     point: DVec3::ZERO,
                     frame: Frame::World,
                 },
@@ -39,9 +49,14 @@ impl ForceSource for ConstantGravity {
     }
 }
 
+/// Applies inverse-square attraction toward a fixed center at the world origin.
+///
+/// The implementation uses `3.986e14 m³/s²` as Earth's gravitational
+/// parameter.
 pub struct BasicEarthGravity {}
 
 impl BasicEarthGravity {
+    /// Creates an Earth-gravity source centered at the world origin.
     pub fn new() -> Self {
         BasicEarthGravity {}
     }

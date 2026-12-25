@@ -1,3 +1,5 @@
+//! Newton-Euler rigid-body derivative evaluation.
+
 use crate::{
     dynamics::{Dynamics, sources::ForceSource},
     system::{
@@ -7,12 +9,17 @@ use crate::{
     },
 };
 
+/// Computes accelerations from accumulated per-body loads.
+///
+/// Load buffers are cleared before each evaluation and then populated by the
+/// registered force sources.
 pub struct NewtonEuler {
     loads: Vec<Load>,
     force_sources: Vec<Box<dyn ForceSource>>,
 }
 
 impl NewtonEuler {
+    /// Creates an evaluator with load buffers for `n` bodies and no force sources.
     pub fn new(n: usize) -> Self {
         Self {
             loads: vec![Load::default(); n],
@@ -220,7 +227,7 @@ mod tests {
     fn constant_gravity_gives_acceleration_g_regardless_of_mass() {
         let g = DVec3::new(0.0, -9.81, 0.0);
         let mut d = NewtonEuler::new(2);
-        d.set_force_sources(vec![Box::new(ConstantGravity { field: g })]);
+        d.set_force_sources(vec![Box::new(ConstantGravity { acceleration: g })]);
         let mut out = zero_derivs(2);
         d.derivative(
             &props(&[1.0, 50.0]),

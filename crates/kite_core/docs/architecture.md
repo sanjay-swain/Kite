@@ -21,3 +21,11 @@
 - Newton–Euler is currently the only and default dynamics implementation.
 - Semi-implicit Euler is the default integrator; explicit Euler is also available.
 - Constraint support is deferred while the architecture is being refactored.
+
+## Units
+
+The intended convention is SI units throughout `kite_core`. Units are documented at API boundaries rather than encoded in types or checked at runtime.
+
+## TODOs
+
+- Rethink ownership of body-indexed properties, states, derivatives, and scratch buffers across the architecture. Establish and preserve one consistent body count at the ownership boundary rather than repeatedly validating lengths in hot loops. Current `dynamics` code does not enforce this guarantee, and slices alone cannot provide it.

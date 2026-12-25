@@ -267,7 +267,7 @@ mod tests {
         let mut b = WorldBuilder::new(100).unwrap();
         let light = b.add_body(desc(1.0));
         let heavy = b.add_body(desc(50.0));
-        b.add_force_source(Box::new(ConstantGravity { field: g }));
+        b.add_force_source(Box::new(ConstantGravity { acceleration: g }));
         let mut w = b.build().unwrap();
         w.step();
         let expected = g * 0.01;
@@ -279,8 +279,8 @@ mod tests {
     fn multiple_sources_all_reach_the_dynamics() {
         let mut b = WorldBuilder::new(100).unwrap();
         let id = b.add_body(desc(1.0));
-        b.add_force_source(Box::new(ConstantGravity { field: DVec3::X }));
-        b.add_force_source(Box::new(ConstantGravity { field: DVec3::Y }));
+        b.add_force_source(Box::new(ConstantGravity { acceleration: DVec3::X }));
+        b.add_force_source(Box::new(ConstantGravity { acceleration: DVec3::Y }));
         let mut w = b.build().unwrap();
         w.step();
         assert!(
@@ -304,7 +304,7 @@ mod tests {
             });
         }
         b.add_force_source(Box::new(ConstantGravity {
-            field: DVec3::new(0.0, -9.81, 0.0),
+            acceleration: DVec3::new(0.0, -9.81, 0.0),
         }));
         let mut w = b.build().unwrap();
         for _ in 0..200 {
