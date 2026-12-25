@@ -52,10 +52,8 @@ impl Dynamics for NewtonEuler {
         //TODO: Add constraint solver loads here
 
         for i in 0..self.loads.len() {
-            state_derivatives[i].velocity = states[i].velocity;
             state_derivatives[i].acceleration =
                 self.loads[i].force() * properties.mass_inverse(BodyId::new(i));
-            state_derivatives[i].angular_velocity = states[i].angular_velocity;
             state_derivatives[i].angular_acceleration = properties.inertia_inverse(BodyId::new(i))
                 * (self.loads[i].torque()
                     - states[i]

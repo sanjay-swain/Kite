@@ -1,30 +1,31 @@
 use glam::{DQuat, DVec3};
 
-/// Specifies the reference frame of a vector
+/// Specifies the coordinate axes used to express a force or torque vector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Frame {
-    /// The vector is defined relative to the world's origin
+    /// World-frame coordinate axes.
     World,
-    /// The vector is defined relative to the body center of mass.
+    /// Body-frame coordinate axes.
     Body,
 }
 
-/// This struct holds information of the force acting on a body.
-/// Unit: Newton(N)
+/// A force applied at a point on a body.
 #[derive(Clone, Copy)]
 pub struct Force {
+    /// Force vector in newtons, expressed in the axes selected by `frame`.
     pub vector: DVec3,
-    /// The point where force is applied.
-    /// This is ALWAYS with respect to body frame of reference
-    /// regardless the frame assigned is Body or World
+    /// Application point relative to the body's center of mass, expressed in
+    /// body-frame axes. This is independent of `frame`.
     pub point: DVec3,
-    /// This defines whether the force is being applied is oriented according to
-    /// Body frame of reference or World
+    /// Coordinate axes used to express `vector`.
     pub frame: Frame,
 }
 
 impl Force {
-    /// Create a new force
+    /// Creates a force.
+    ///
+    /// `force` is expressed in `frame`. `position` is always relative to the
+    /// body's center of mass in body-frame axes.
     pub fn new(force: DVec3, position: DVec3, frame: Frame) -> Self {
         Self {
             vector: force,
@@ -33,8 +34,9 @@ impl Force {
         }
     }
 
-    /// Return the force vector in world frame
-    /// If the force is already in world frame it will return the same vector
+    /// Returns the force vector expressed in world-frame axes.
+    ///
+    /// `orientation` is the body's body-to-world orientation.
     pub fn to_world(&self, orientation: DQuat) -> DVec3 {
         match self.frame {
             Frame::World => self.vector,
@@ -42,8 +44,9 @@ impl Force {
         }
     }
 
-    /// Return the force vector in body frame
-    /// If the force is already in body frame it will return the same vector
+    /// Returns the force vector expressed in body-frame axes.
+    ///
+    /// `orientation` is the body's body-to-world orientation.
     pub fn to_body(&self, orientation: DQuat) -> DVec3 {
         match self.frame {
             Frame::World => orientation.inverse() * self.vector,
@@ -52,24 +55,25 @@ impl Force {
     }
 }
 
-/// The struct holds information of pure torque applied on a body
-/// Unit: Newton-meter (Nm)
+/// A pure torque applied to a body.
 #[derive(Clone, Copy)]
 pub struct Torque {
-    /// The torque applied in Nm
+    /// Torque vector in newton-meters, expressed in the axes selected by
+    /// `frame`.
     pub torque: DVec3,
-    /// Frame of reference about which the torque is being applied
+    /// Coordinate axes used to express `torque`.
     pub frame: Frame,
 }
 
 impl Torque {
-    /// Creates a new Torque
+    /// Creates a pure torque expressed in the axes selected by `frame`.
     pub fn new(torque: DVec3, frame: Frame) -> Self {
         Self { torque, frame }
     }
 
-    /// Return the torque vector in world frame of reference
-    /// If the torque is already in world frame of reference then return the same.
+    /// Returns the torque vector expressed in world-frame axes.
+    ///
+    /// `orientation` is the body's body-to-world orientation.
     pub fn to_world(&self, orientation: DQuat) -> DVec3 {
         match self.frame {
             Frame::World => self.torque,
@@ -77,8 +81,9 @@ impl Torque {
         }
     }
 
-    /// Return the torque vector in body frame of reference
-    /// If the torque is already in body frame of reference then return the same
+    /// Returns the torque vector expressed in body-frame axes.
+    ///
+    /// `orientation` is the body's body-to-world orientation.
     pub fn to_body(&self, orientation: DQuat) -> DVec3 {
         match self.frame {
             Frame::World => orientation.inverse() * self.torque,
@@ -87,7 +92,9 @@ impl Torque {
     }
 }
 
-/// Net load on a body
+/// Net force and torque accumulated on a body.
+///
+/// Both values use world-frame axes; torque is about the body's center of mass.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Load {
     /// Net force, world frame
@@ -97,24 +104,32 @@ pub struct Load {
 }
 
 impl Load {
+    /// Returns the net force in world-frame axes.
     pub fn force(&self) -> DVec3 {
         self.force
     }
+
+    /// Returns the net torque about the body's center of mass in world-frame axes.
     pub fn torque(&self) -> DVec3 {
         self.torque
     }
 
-    /// Adds a force (and the torque it creates about the center of mass).
+    /// Adds a force and the torque it creates about the center of mass.
+    ///
+    /// `orientation` is the body's body-to-world orientation.
     pub fn add_force(&mut self, f: Force, orientation: DQuat) {
         self.force += f.to_world(orientation);
         self.torque += (orientation * f.point).cross(f.to_world(orientation));
     }
 
-    /// Adds a pure torque.
+    /// Adds a pure torque, converted to world-frame axes.
+    ///
+    /// `orientation` is the body's body-to-world orientation.
     pub fn add_torque(&mut self, t: Torque, orientation: DQuat) {
         self.torque += t.to_world(orientation);
     }
 
+    /// Clears the accumulated force and torque.
     pub fn reset(&mut self) {
         self.force = DVec3::ZERO;
         self.torque = DVec3::ZERO;

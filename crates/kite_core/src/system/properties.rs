@@ -1,7 +1,10 @@
 use crate::error::PhysicsError;
 use glam::DMat3;
 
-/// Hold all the Properties of all bodies.
+/// Stores mass properties for all bodies.
+///
+/// Masses are frame-independent scalars. Inertia tensors and their inverses
+/// are about each body's center of mass and expressed in its local (body) frame.
 pub struct Properties {
     masses: Vec<f64>,
     masses_inverse: Vec<f64>,
@@ -10,6 +13,10 @@ pub struct Properties {
 }
 
 impl Properties {
+    /// Creates mass properties for a collection of bodies.
+    ///
+    /// Each inertia tensor must be about the corresponding body's center of
+    /// mass and expressed in its body-frame axes.
     pub fn new(masses: Vec<f64>, inertias: Vec<DMat3>) -> Result<Self, PhysicsError> {
         let mut masses_inverse: Vec<f64> = Vec::new();
         let mut inertias_inverse: Vec<DMat3> = Vec::new();
@@ -66,19 +73,21 @@ impl Properties {
         })
     }
 
-    /// Get the mass of a specified body
+    /// Returns the frame-independent mass of a body.
     pub fn mass(&self, body_id: BodyId) -> f64 {
         self.masses[body_id.index()]
     }
-    /// Get the mass_inverse of a specified body
+    /// Returns the reciprocal of a body's frame-independent mass.
     pub fn mass_inverse(&self, body_id: BodyId) -> f64 {
         self.masses_inverse[body_id.index()]
     }
-    /// Get the inertia matrix of a specified body
+    /// Returns the inertia tensor about the body's center of mass, expressed
+    /// in body-frame axes.
     pub fn inertia(&self, body_id: BodyId) -> DMat3 {
         self.inertias[body_id.index()]
     }
-    /// Get the inertia_inverse matrix of a specified body
+    /// Returns the inverse inertia tensor about the body's center of mass,
+    /// expressed in body-frame axes.
     pub fn inertia_inverse(&self, body_id: BodyId) -> DMat3 {
         self.inertias_inverse[body_id.index()]
     }

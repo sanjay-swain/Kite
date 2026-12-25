@@ -22,7 +22,7 @@ impl fmt::Display for PhysicsError {
             }
 
             PhysicsError::InvalidFrequency(_) => {
-                write!(f, "The integrator step frequency is too high or 0")
+                write!(f, "The simulation frequency must be greater than zero")
             }
 
             PhysicsError::InsufficientData => {

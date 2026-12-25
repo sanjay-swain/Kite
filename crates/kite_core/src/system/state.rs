@@ -1,10 +1,15 @@
 use glam::{DQuat, DVec3};
 
+/// Represents State of a body.
 #[derive(Clone, Copy)]
 pub struct State {
+    /// World-frame position of the body's center of mass.
     pub position: DVec3,
+    /// Velocity in cartisian co-ordinates with respect to world framef.
     pub velocity: DVec3,
+    /// Orientation of with respect to world in quaternions.
     pub orientation: DQuat,
+    /// Angular velocity with respect to body frame.
     pub angular_velocity: DVec3,
 }
 
@@ -51,19 +56,18 @@ impl fmt::Display for State {
     }
 }
 
+/// Accelerations used to advance a body's state.
 #[derive(Clone, Copy)]
 pub struct StateDerivative {
-    pub velocity: DVec3,
+    /// Linear acceleration in world-frame axes.
     pub acceleration: DVec3,
-    pub angular_velocity: DVec3,
+    /// Angular acceleration in body-frame axes.
     pub angular_acceleration: DVec3,
 }
 
 impl StateDerivative {
     pub const ZERO: Self = Self {
-        velocity: DVec3::ZERO,
         acceleration: DVec3::ZERO,
-        angular_velocity: DVec3::ZERO,
         angular_acceleration: DVec3::ZERO,
     };
 }

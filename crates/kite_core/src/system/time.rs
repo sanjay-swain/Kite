@@ -1,14 +1,22 @@
 use crate::error::PhysicsError;
 
-/// Handles simulated time
+/// Tracks simulated time at a fixed integer frequency.
+///
+/// Elapsed time is derived from the step count instead of repeatedly adding `dt`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimTime {
-    // The frequency of simulation
+    // Frequency in hertz.
     hz: u64,
+    // Number of advances since construction.
     step_count: u64,
 }
 
 impl SimTime {
+    /// Creates a simulation clock with `hz` steps per second.
+    ///
+    /// # Errors
+    ///
+    /// Returns `PhysicsError::InvalidFrequency` if `hz` is zero.
     pub fn new(hz: u64) -> Result<Self, PhysicsError> {
         if hz > 0 {
             Ok(Self { step_count: 0, hz })
@@ -17,22 +25,24 @@ impl SimTime {
         }
     }
 
-    /// Advance the simulation
+    /// Advances the clock by one fixed step.
     pub fn advance(&mut self) {
         self.step_count += 1;
     }
 
-    /// Get the floating-point `dt` in seconds
+    /// Returns the fixed duration of one step in seconds.
     pub fn dt_seconds(&self) -> f64 {
         1.0 / self.hz as f64
     }
 
-    /// Get the total elapsed time in seconds
+    /// Returns the total simulated time in seconds.
+    ///
+    /// This avoids cumulative `dt`-addition drift.
     pub fn elapsed_seconds(&self) -> f64 {
         self.step_count as f64 / self.hz as f64
     }
 
-    /// Get the current step count
+    /// Returns the number of steps advanced since construction.
     pub fn step_count(&self) -> u64 {
         self.step_count
     }
@@ -104,8 +114,8 @@ mod tests {
 
     #[test]
     fn no_drift_over_many_steps() {
-        // 10 minutes at 240 Hz. Accumulating dt in f64 would drift here;
-        // dividing an integer count does not.
+        // 10 minutes at 240 Hz. Deriving elapsed time from the integer count
+        // avoids cumulative dt-addition drift.
         let hz = 240_u64;
         let mut t = SimTime::new(hz).unwrap();
         for _ in 0..(hz * 600) {
