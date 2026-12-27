@@ -1,3 +1,5 @@
+//! Body identification and mass properties.
+
 use crate::error::PhysicsError;
 use glam::DMat3;
 

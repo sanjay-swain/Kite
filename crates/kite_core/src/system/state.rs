@@ -1,3 +1,5 @@
+//! Kinematic state and acceleration data for a rigid body.
+
 use glam::{DQuat, DVec3};
 
 /// Represents State of a body.
@@ -21,6 +23,9 @@ impl State {
         angular_velocity: DVec3::ZERO,
     };
 
+    /// Returns `true` if all state components are finite.
+    ///
+    /// This does not check whether `orientation` is normalized.
     pub fn is_valid(&self) -> bool {
         self.position.is_finite()
             && self.velocity.is_finite()

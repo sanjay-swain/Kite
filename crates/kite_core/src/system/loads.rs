@@ -1,3 +1,5 @@
+//! Force and torque inputs and net load accumulation.
+
 use glam::{DQuat, DVec3};
 
 /// Specifies the coordinate axes used to express a force or torque vector.

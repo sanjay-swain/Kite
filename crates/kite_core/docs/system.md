@@ -43,4 +43,4 @@ Masses are frame-independent scalars. Every inertia tensor stored in `Properties
 
 ## API documentation requirements
 
-Public fields and getters must state their meaning and frame at the point of use; locations must also state their reference point. `StateDerivative`, `Properties`, `loads`, `energy`, and `time` now document their core contracts; other modules are being updated incrementally. `State::is_valid()` should also clarify that it checks finiteness, not quaternion normalization.
+Public fields and getters must state their meaning and frame at the point of use; locations must also state their reference point. `StateDerivative`, `Properties`, `loads`, `energy`, and `time` now document their core contracts; other modules are being updated incrementally.
