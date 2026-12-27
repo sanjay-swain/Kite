@@ -97,6 +97,10 @@ impl Properties {
     }
 }
 
+/// Selects a specific body in body-indexed data.
+///
+/// `BodyId` instances are constructed within the crate. Library users receive
+/// IDs from the library rather than creating arbitrary identifiers themselves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BodyId(usize);
 

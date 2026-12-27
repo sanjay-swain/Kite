@@ -14,6 +14,10 @@ Masses are frame-independent scalars. Every inertia tensor stored in `Properties
 
 `State::position` tracks the body's center of mass in world coordinates. Future contact geometry may introduce additional body-frame offsets without changing this convention.
 
+## Body identity
+
+`BodyId` selects a specific body in body-indexed data. Instances are constructed within the crate, so library users cannot create arbitrary IDs directly. Higher-level ID issuance and usage are outside `system`'s scope.
+
 ## Current conventions
 
 `StateDerivative` stores accelerations only; current velocities are read from `State`.
