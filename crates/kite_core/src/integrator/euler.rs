@@ -4,11 +4,15 @@ use crate::system::properties::Properties;
 use crate::system::state::{State, StateDerivative};
 use glam::DQuat;
 
+/// Explicit Euler integration using derivatives evaluated at the start of each
+/// step.
 pub struct ExplicitEuler {
     state_derivatives: Vec<StateDerivative>,
 }
 
 impl ExplicitEuler {
+    /// Creates an explicit Euler integrator with derivative storage for `n`
+    /// bodies.
     pub fn new(n: usize) -> Self {
         Self {
             state_derivatives: vec![StateDerivative::ZERO; n],
@@ -47,11 +51,16 @@ impl Integrator for ExplicitEuler {
     }
 }
 
+/// Semi-implicit Euler integration for linear motion, with a Lie-group-based
+/// SO(3) orientation update. The rotational update is not semi-implicit or
+/// phase-space preserving.
 pub struct SemiImplicitEuler {
     state_derivatives: Vec<StateDerivative>,
 }
 
 impl SemiImplicitEuler {
+    /// Creates a semi-implicit Euler integrator with derivative storage for `n`
+    /// bodies.
     pub fn new(n: usize) -> Self {
         Self {
             state_derivatives: vec![StateDerivative::ZERO; n],

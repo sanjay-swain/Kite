@@ -41,7 +41,9 @@ Each evaluation clears the load buffers, calls force sources in registration ord
 
 The angular calculation currently uses world-frame `Load::torque()` directly alongside body-frame inertia and angular velocity, then stores the result as body-frame angular acceleration. This mixes the frame conventions established in `system.md`.
 
-TODO: Resolve the rotational frame mismatch in `NewtonEuler` without changing the `system` frame contracts. Add rotational tests with non-identity orientations; current tests in `newton_euler.rs` do not cover this case.
+TODO: Resolve the rotational frame mismatch through the architecture-level body-frame/world-frame review tracked in `architecture.md`, rather than through an isolated `NewtonEuler` decision. Add rotational tests with non-identity orientations after the intended transformations are decided; current tests in `newton_euler.rs` do not cover this case.
+
+TODO: Add finiteness checks within `Dynamics::derivative` for accumulated loads and computed accelerations, and define how NaN or infinity should be reported. The method currently returns `()` and performs no such checks.
 
 ## Implementation selection
 

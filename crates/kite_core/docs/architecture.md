@@ -30,3 +30,8 @@ The intended convention is SI units throughout `kite_core`. Units are documented
 
 - Rethink ownership of body-indexed properties, states, derivatives, and scratch buffers across the architecture. Establish and preserve one consistent body count at the ownership boundary rather than repeatedly validating lengths in hot loops. Current `dynamics` code does not enforce this guarantee, and slices alone cannot provide it.
 - During `world` module design, define body-deletion semantics and how stale `BodyId` values are invalidated or rejected.
+- Perform a deferred, architecture-level body-frame/world-frame consistency review. Starting from the conventions in `system.md`, decide how rotational quantities must be transformed across `system`, `dynamics`, and `integrator`, including resolution of the known `NewtonEuler` torque/inertia mismatch documented in `dynamics.md`.
+
+## Future ideas
+
+- Investigate energy-growth and energy-stability diagnostics across `system`, `dynamics`, and `integrator`. This may belong in a separate diagnostics module rather than adding monitoring methods to `Integrator`; the owning module is undecided.
