@@ -279,8 +279,12 @@ mod tests {
     fn multiple_sources_all_reach_the_dynamics() {
         let mut b = WorldBuilder::new(100).unwrap();
         let id = b.add_body(desc(1.0));
-        b.add_force_source(Box::new(ConstantGravity { acceleration: DVec3::X }));
-        b.add_force_source(Box::new(ConstantGravity { acceleration: DVec3::Y }));
+        b.add_force_source(Box::new(ConstantGravity {
+            acceleration: DVec3::X,
+        }));
+        b.add_force_source(Box::new(ConstantGravity {
+            acceleration: DVec3::Y,
+        }));
         let mut w = b.build().unwrap();
         w.step();
         assert!(
