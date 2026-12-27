@@ -51,7 +51,7 @@ impl World {
         let dt = self.time.dt_seconds();
 
         self.integrator.step(
-            &mut self.dynamics,
+            self.dynamics.as_mut(),
             &self.properties,
             &mut self.states,
             t,

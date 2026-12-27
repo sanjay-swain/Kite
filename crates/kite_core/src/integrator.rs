@@ -10,7 +10,7 @@ pub mod euler;
 pub trait Integrator {
     fn step(
         &mut self,
-        dynamics: &mut Box<dyn Dynamics>,
+        dynamics: &mut dyn Dynamics,
         properties: &Properties,
         states: &mut [State],
         t: f64,

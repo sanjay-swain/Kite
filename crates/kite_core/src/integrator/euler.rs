@@ -19,7 +19,7 @@ impl ExplicitEuler {
 impl Integrator for ExplicitEuler {
     fn step(
         &mut self,
-        dynamics: &mut Box<dyn Dynamics>,
+        dynamics: &mut dyn Dynamics,
         properties: &Properties,
         states: &mut [State],
         t: f64,
@@ -62,7 +62,7 @@ impl SemiImplicitEuler {
 impl Integrator for SemiImplicitEuler {
     fn step(
         &mut self,
-        dynamics: &mut Box<dyn Dynamics>,
+        dynamics: &mut dyn Dynamics,
         properties: &Properties,
         states: &mut [State],
         t: f64,
