@@ -4,9 +4,9 @@ Status: documents `integrator.rs` and `euler.rs`.
 
 ## Responsibility and dependencies
 
-`integrator` defines the state-advance boundary above `dynamics` and `system`. `Integrator::step` receives dynamics, immutable properties, a mutable body-state slice, elapsed time `t`, and step size `dt`; it returns no error. Implementations can retain scratch data because `step` takes `&mut self`.
+`integrator` defines the state-advance boundary above `dynamics` and `system`. `Integrator::step` receives dynamics, immutable properties, mutable body-state and state-derivative slices, elapsed time `t`, and step size `dt`; it returns no error. The state-derivative slice is owned by `World` for the current orchestration. Implementations can retain separate ephemeral scratch data because `step` takes `&mut self`.
 
-`IntegratorKind` selects explicit or semi-implicit Euler through the crate-private `create` factory. Semi-implicit Euler is the default. In both current Euler constructors, `n` sizes the state-derivative scratch buffer.
+`IntegratorKind` selects explicit or semi-implicit Euler through the crate-private `create` factory. Semi-implicit Euler is the default. Current Euler constructors need no body count because `World` supplies their canonical state-derivative buffer.
 
 The dependency direction is `system` -> `dynamics` -> `integrator`, with `world` orchestrating. In the current direct call, `World::step` supplies pre-advance elapsed time and fixed `dt`, then advances `SimTime` after integration returns.
 
@@ -17,13 +17,15 @@ The dependency direction is `system` -> `dynamics` -> `integrator`, with `world`
 
 ## Current derivative evaluation
 
-Both `ExplicitEuler::step` and `SemiImplicitEuler::step` call `Dynamics::derivative` exactly once before their state-update loops. The call receives the immutable properties, pre-update states, and `t`; the resulting derivatives are then consumed by the update loop. Neither implementation currently substeps or evaluates dynamics additional times within a fixed world step.
+Both `ExplicitEuler::step` and `SemiImplicitEuler::step` call `Dynamics::derivative` exactly once before their state-update loops. The call receives the immutable properties, pre-update states, and `t`; the resulting derivatives are written to the World-owned buffer supplied through `Integrator::step` and then consumed by the update loop. Neither implementation currently substeps or evaluates dynamics additional times within a fixed world step.
+
+`World::state_derivatives()` exposes this buffer read-only in body order, while `World::state_derivative(id)` returns a checked copy. Its entries are initialized to zero and, after stepping, describe the evaluation at the pre-update states and pre-step time rather than a fresh evaluation at the advanced states.
 
 The trait does not prescribe a derivative-evaluation count or state-update ordering.
 
 ## Euler update ordering
 
-Both implementations reuse their constructor-allocated derivative buffers. Linear quantities follow the world-frame conventions in `system.md`; angular velocity and acceleration are body-frame quantities.
+Both implementations use the World-owned derivative buffer supplied for the current step. Linear quantities follow the world-frame conventions in `system.md`; angular velocity and acceleration are body-frame quantities.
 
 | Implementation | Linear state | Rotational state |
 | --- | --- | --- |

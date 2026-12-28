@@ -4,6 +4,7 @@ use crate::integrator::euler::SemiImplicitEuler;
 
 use crate::system::properties::Properties;
 use crate::system::state::State;
+use crate::system::state::StateDerivative;
 
 /// Euler integrator implementations.
 pub mod euler;
@@ -21,6 +22,7 @@ pub trait Integrator {
         dynamics: &mut dyn Dynamics,
         properties: &Properties,
         states: &mut [State],
+        state_derivatives: &mut [StateDerivative],
         t: f64,
         dt: f64,
     );
@@ -37,10 +39,10 @@ pub enum IntegratorKind {
 }
 
 impl IntegratorKind {
-    pub(crate) fn create(self, n: usize) -> Box<dyn Integrator> {
+    pub(crate) fn create(self) -> Box<dyn Integrator> {
         match self {
-            Self::Euler => Box::new(ExplicitEuler::new(n)),
-            Self::SemiImplicitEuler => Box::new(SemiImplicitEuler::new(n)),
+            Self::Euler => Box::new(ExplicitEuler::new()),
+            Self::SemiImplicitEuler => Box::new(SemiImplicitEuler::new()),
         }
     }
 }

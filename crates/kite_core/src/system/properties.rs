@@ -3,6 +3,8 @@
 use crate::error::PhysicsError;
 use glam::DMat3;
 
+pub use crate::world::BodyId;
+
 /// Stores mass properties for all bodies.
 ///
 /// Masses are frame-independent scalars. Inertia tensors and their inverses
@@ -118,30 +120,6 @@ impl Properties {
     }
 }
 
-/// Selects a specific body within one [`World`](crate::world::World).
-///
-/// IDs are issued by `WorldBuilder` and combine a process-local world identity
-/// with a dense body index. The index is private; users access body data through
-/// checked `World` methods.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BodyId {
-    world_id: u64,
-    index: usize,
-}
-
-impl BodyId {
-    pub(crate) fn new(world_id: u64, index: usize) -> Self {
-        BodyId { world_id, index }
-    }
-
-    pub(crate) fn index(&self) -> usize {
-        self.index
-    }
-
-    pub(crate) fn world_id(&self) -> u64 {
-        self.world_id
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -6,30 +6,51 @@ use crate::dynamics::sources::ForceSource;
 use crate::dynamics::{Dynamics, DynamicsKind};
 use crate::error::PhysicsError;
 use crate::integrator::{Integrator, IntegratorKind};
-use crate::system::properties::{BodyId, Properties};
-use crate::system::state::State;
+use crate::system::properties::Properties;
+use crate::system::state::{State, StateDerivative};
 use crate::system::time::SimTime;
 use glam::DMat3;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Selects a specific body within one [`World`](crate::world::World).
+///
+/// IDs are issued by `WorldBuilder` and combine a process-local world identity
+/// with a dense body index. The index is private; users access body data through
+/// checked `World` methods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BodyId {
+    world_id: u64,
+    index: usize,
+}
+
+impl BodyId {
+    fn new(world_id: u64, index: usize) -> Self {
+        BodyId { world_id, index }
+    }
+
+    pub(crate) fn index(&self) -> usize {
+        self.index
+    }
+
+    pub(crate) fn world_id(&self) -> u64 {
+        self.world_id
+    }
+}
 
 /// Owns the simulation's states, properties, components, and clock.
 pub struct World {
     world_id: u64,
 
-    /// Simulation clock supplying elapsed time and the fixed step size.
     time: SimTime,
     states: Vec<State>,
 
-    /// Mass properties in the same body order as the states.
+    state_derivatives: Vec<StateDerivative>,
+
     properties: Properties,
-    /// Configured constraints; currently not evaluated by `step`.
     constraints: Vec<Constraint>,
 
-    /// Dynamics implementation used to evaluate state derivatives.
     dynamics: Box<dyn Dynamics>,
-    /// Constraint solver retained for orchestration; currently unused by `step`.
     constraint_solver: Box<dyn ConstraintSolver>,
-    /// Integrator used to advance states by one step.
     integrator: Box<dyn Integrator>,
 }
 
@@ -46,11 +67,11 @@ impl World {
 
     /// Returns a copy of the state selected by `id`.
     ///
-    /// Returns `None` if the ID belongs to another world or its index is out
-    /// of bounds.
+    /// Returns `None` if the ID's world ID does not match this world. IDs
+    /// issued for this world by `WorldBuilder` have valid indices.
     pub fn state(&self, id: BodyId) -> Option<State> {
         let index = self.body_index(id)?;
-        self.states.get(index).copied()
+        Some(self.states[index])
     }
 
     /// Returns the mass of the body selected by `id`, or `None` if the ID is
@@ -103,8 +124,26 @@ impl World {
             return None;
         }
 
-        let index = id.index();
-        (index < self.states.len() && index < self.properties.len()).then_some(index)
+        Some(id.index())
+    }
+
+    /// Returns a read-only slice of all state derivatives in body order.
+    ///
+    /// Before the first step, every entry is zero. After a step, entries contain
+    /// the most recent derivative evaluation, computed using the pre-step states
+    /// and time.
+    pub fn state_derivatives(&self) -> &[StateDerivative] {
+        &self.state_derivatives
+    }
+
+    /// Returns a copy of the state derivative selected by `id`.
+    ///
+    /// Returns `None` if the ID's world ID does not match this world. Before the
+    /// first step, the returned value is zero. After a step, it contains the most
+    /// recent derivative evaluation, computed using the pre-step states and time.
+    pub fn state_derivative(&self, id: BodyId) -> Option<StateDerivative> {
+        let index = self.body_index(id)?;
+        Some(self.state_derivatives[index])
     }
 
 
@@ -120,6 +159,7 @@ impl World {
             self.dynamics.as_mut(),
             &self.properties,
             &mut self.states,
+            &mut self.state_derivatives,
             t,
             dt,
         );
@@ -227,13 +267,14 @@ impl WorldBuilder {
         let mut dynamics = self.dynamics.create(n);
         dynamics.set_force_sources(self.sources);
 
-        let integrator = self.integrator.create(n);
+        let integrator = self.integrator.create();
         let constraint_solver = self.constraint_solver.create(n);
 
         Ok(World {
             world_id: self.world_id,
             time: self.time,
             states,
+            state_derivatives: vec![StateDerivative::ZERO; n],
             properties,
             constraints: Vec::new(),
             dynamics,

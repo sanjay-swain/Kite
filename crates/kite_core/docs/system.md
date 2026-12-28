@@ -16,7 +16,7 @@ Masses are frame-independent scalars. Every inertia tensor stored in `Properties
 
 ## Body identity and indexed access
 
-Public `BodyId` is `Copy` and contains private `world_id: u64` and `index: usize` fields. `WorldBuilder` issues the process-local unique world ID through a shared `AtomicU64`, and consuming `build()` transfers it to `World`. Library users cannot construct arbitrary IDs through the public API, although crate-internal code can. `World` accessors validate world identity and bounds, returning `None` for cross-world or out-of-range IDs. Higher-level ID issuance and usage are outside `system`'s scope.
+Public `BodyId` is `Copy` and contains private `world_id: u64` and `index: usize` fields. It is defined in `world` and re-exported by `system::properties` for compatibility. Its constructor is private to `world` and its descendant tests, so other crate modules and library users cannot fabricate arbitrary IDs; they obtain IDs issued by `WorldBuilder`. `World` accessors validate world identity, returning `None` for cross-world or stale IDs. Successful builder construction guarantees that public IDs issued for the world have valid indices, so accessors direct-index after this check. Code inside `world` that fabricates IDs must uphold that guarantee. Higher-level ID issuance and usage are outside `system`'s scope.
 
 Crate-private low-level `Properties` accessors use plain `usize` vector indices, not public `BodyId`. They index body-ordered vectors directly and document that an out-of-bounds index panics. `Properties::new` and `len()` remain public. Public users select bodies through checked `World` state, property, and energy methods, which return `Option`. No `Vec<BodyId>` registry is stored.
 

@@ -7,15 +7,12 @@ use glam::DQuat;
 /// Explicit Euler integration using derivatives evaluated at the start of each
 /// step.
 pub struct ExplicitEuler {
-    state_derivatives: Vec<StateDerivative>,
 }
 
 impl ExplicitEuler {
-    /// Creates an explicit Euler integrator with derivative storage for `n`
-    /// bodies.
-    pub fn new(n: usize) -> Self {
+    /// Creates an explicit Euler integrator.
+    pub fn new() -> Self {
         Self {
-            state_derivatives: vec![StateDerivative::ZERO; n],
         }
     }
 }
@@ -26,15 +23,16 @@ impl Integrator for ExplicitEuler {
         dynamics: &mut dyn Dynamics,
         properties: &Properties,
         states: &mut [State],
+        state_derivatives: &mut [StateDerivative],
         t: f64,
         dt: f64,
     ) {
         // Update the state_derivatives
-        dynamics.derivative(properties, &states, t, &mut self.state_derivatives);
+        dynamics.derivative(properties, &states, t, state_derivatives);
 
         for i in 0..states.len() {
             states[i].position += states[i].velocity * dt;
-            states[i].velocity += self.state_derivatives[i].acceleration * dt;
+            states[i].velocity += state_derivatives[i].acceleration * dt;
 
             let q = states[i].orientation;
             let w = states[i].angular_velocity;
@@ -46,7 +44,7 @@ impl Integrator for ExplicitEuler {
             );
 
             states[i].orientation = (q + dq_dt * dt).normalize();
-            states[i].angular_velocity += self.state_derivatives[i].angular_acceleration * dt;
+            states[i].angular_velocity += state_derivatives[i].angular_acceleration * dt;
         }
     }
 }
@@ -55,15 +53,13 @@ impl Integrator for ExplicitEuler {
 /// SO(3) orientation update. The rotational update is not semi-implicit or
 /// phase-space preserving.
 pub struct SemiImplicitEuler {
-    state_derivatives: Vec<StateDerivative>,
+
 }
 
 impl SemiImplicitEuler {
-    /// Creates a semi-implicit Euler integrator with derivative storage for `n`
-    /// bodies.
-    pub fn new(n: usize) -> Self {
+    /// Creates a semi-implicit Euler integrator.
+    pub fn new() -> Self {
         Self {
-            state_derivatives: vec![StateDerivative::ZERO; n],
         }
     }
 }
@@ -74,17 +70,18 @@ impl Integrator for SemiImplicitEuler {
         dynamics: &mut dyn Dynamics,
         properties: &Properties,
         states: &mut [State],
+        state_derivatives: &mut [StateDerivative],
         t: f64,
         dt: f64,
     ) {
         // Update the state_derivatives
-        dynamics.derivative(properties, &states, t, &mut self.state_derivatives);
+        dynamics.derivative(properties, &states, t, state_derivatives);
 
         for i in 0..states.len() {
-            states[i].velocity += self.state_derivatives[i].acceleration * dt;
+            states[i].velocity += state_derivatives[i].acceleration * dt;
             states[i].position += states[i].velocity * dt;
 
-            states[i].angular_velocity += self.state_derivatives[i].angular_acceleration * dt;
+            states[i].angular_velocity += state_derivatives[i].angular_acceleration * dt;
 
             let angle = states[i].angular_velocity.length() * dt;
             if angle > 1e-6 {
