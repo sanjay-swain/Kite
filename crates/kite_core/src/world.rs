@@ -17,23 +17,28 @@ pub struct World {
     world_id: u64,
 
     /// Simulation clock supplying elapsed time and the fixed step size.
-    pub time: SimTime,
+    time: SimTime,
     states: Vec<State>,
 
     /// Mass properties in the same body order as the states.
-    pub properties: Properties,
+    properties: Properties,
     /// Configured constraints; currently not evaluated by `step`.
-    pub constraints: Vec<Constraint>,
+    constraints: Vec<Constraint>,
 
     /// Dynamics implementation used to evaluate state derivatives.
-    pub dynamics: Box<dyn Dynamics>,
+    dynamics: Box<dyn Dynamics>,
     /// Constraint solver retained for orchestration; currently unused by `step`.
-    pub constraint_solver: Box<dyn ConstraintSolver>,
+    constraint_solver: Box<dyn ConstraintSolver>,
     /// Integrator used to advance states by one step.
-    pub integrator: Box<dyn Integrator>,
+    integrator: Box<dyn Integrator>,
 }
 
 impl World {
+    /// Returns the simulation clock for read-only access.
+    pub fn time(&self) -> &SimTime {
+        &self.time
+    }
+
     /// Returns all states in body order.
     pub fn states(&self) -> &[State] {
         &self.states

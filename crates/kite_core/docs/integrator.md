@@ -13,6 +13,7 @@ The dependency direction is `system` -> `dynamics` -> `integrator`, with `world`
 ## Decisions
 
 - `Integrator::step` accepts `&mut dyn Dynamics`, not `&mut Box<dyn Dynamics>`. The caller retains ownership of the dynamics object. The integrator may call mutable trait methods and change internal state, but cannot replace the object through this borrow.
+- Integrator-specific intermediate states, stage derivatives, and work arrays remain component-owned rather than becoming `World` fields. They are ephemeral, but any body-indexed scratch must follow the same body count and ordering as `World`'s canonical states while active.
 
 ## Current derivative evaluation
 
@@ -36,7 +37,7 @@ For `SemiImplicitEuler`, the orientation update is skipped when `angular_velocit
 ## Invariants
 
 - `t` and `dt` are seconds; state and property frames remain those defined in `system.md`.
-- Body-indexed collections follow the architecture-wide length and ordering assumption; ownership enforcement remains an architecture-level TODO.
+- Body-indexed collections, including ephemeral integrator scratch, follow the architecture-wide length and ordering assumption; ownership enforcement remains an architecture-level TODO.
 
 ## Things to be decided
 

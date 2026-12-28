@@ -20,13 +20,14 @@
 - `DynamicsKind` and `IntegratorKind` select implementations behind these traits.
 - Newton–Euler is currently the only and default dynamics implementation.
 - Semi-implicit Euler is the default integrator; explicit Euler is also available.
+- `World` owns canonical simulation state and observable results, not algorithm-specific scratch. Ephemeral component storage remains component-owned but must obey the shared body layout and ordering contract while active.
 - Constraint support is deferred while the architecture is being refactored.
 
 ## Current library scope
 
-`kite_core` currently provides rigid-body worlds constructed through `WorldBuilder`. The builder assigns a process-local unique `u64` ID from a shared `AtomicU64`, transferred to `World` by consuming `build()`. Public `BodyId` is `Copy`, with private world ID and index fields. `World::new` is crate-private. `World::state`, the property accessors, and `World::kinetic_energy` return `Option`, rejecting cross-world and out-of-range IDs with `None`. IDs issued by different builders are distinguished, and the current steppers preserve body count. Crate-private low-level property APIs use plain `usize` indices with documented out-of-bounds panics. No `Vec<BodyId>` registry is stored.
+`kite_core` currently provides rigid-body worlds constructed through `WorldBuilder`. The builder assigns a process-local unique `u64` ID from a shared `AtomicU64`, transferred to `World` by consuming `build()`. `WorldBuilder::build` initializes `World` directly; there is no separate `World::new`. Public `BodyId` is `Copy`, with private world ID and index fields. `World::state`, the property accessors, and `World::kinetic_energy` return `Option`, rejecting cross-world and out-of-range IDs with `None`. IDs issued by different builders are distinguished, and the current steppers preserve body count. Crate-private low-level property APIs use plain `usize` indices with documented out-of-bounds panics. No `Vec<BodyId>` registry is stored.
 
-The complete body-count and composition invariant is not yet enforced. `time`, `properties`, `constraints`, `dynamics`, `constraint_solver`, and `integrator` remain public, so callers can replace components and make body-indexed lengths inconsistent. Crate-visible constructors also remain available to other modules inside `kite_core`.
+All `World` fields are private, with read-only clock and state access through `time()` and `states()`. This prevents component replacement through `World`, but the complete body-count and composition invariant is not yet enforced: public trait methods accept independent slices that do not encode equal lengths or consistent ordering.
 
 Application-facing delete-and-rebuild, snapshot, and handle-remapping helpers are outside the current core scope. Missing reconstruction primitives and semantics are tracked below.
 

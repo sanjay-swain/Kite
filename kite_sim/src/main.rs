@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         world.step();
         if step % 4 == 0 {
             // record every 4th step
-            rec.record(world.time.elapsed_seconds(), &world)?;
+            rec.record(world.time().elapsed_seconds(), &world)?;
         }
     }
     rec.finish()?;
