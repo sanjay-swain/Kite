@@ -75,23 +75,42 @@ impl Properties {
         })
     }
 
-    /// Returns the frame-independent mass of a body.
-    pub fn mass(&self, body_id: BodyId) -> f64 {
-        self.masses[body_id.index()]
+    /// Returns the frame-independent mass at a low-level body index.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `body_index` is out of bounds.
+    pub(crate) fn mass(&self, body_index: usize) -> f64 {
+        self.masses[body_index]
     }
+
     /// Returns the reciprocal of a body's frame-independent mass.
-    pub fn mass_inverse(&self, body_id: BodyId) -> f64 {
-        self.masses_inverse[body_id.index()]
+    ///
+    /// # Panics
+    ///
+    /// Panics if `body_index` is out of bounds.
+    pub(crate) fn mass_inverse(&self, body_index: usize) -> f64 {
+        self.masses_inverse[body_index]
     }
-    /// Returns the inertia tensor about the body's center of mass, expressed
+
+    /// Returns the inertia tensor about a body's center of mass, expressed
     /// in body-frame axes.
-    pub fn inertia(&self, body_id: BodyId) -> DMat3 {
-        self.inertias[body_id.index()]
+    ///
+    /// # Panics
+    ///
+    /// Panics if `body_index` is out of bounds.
+    pub(crate) fn inertia(&self, body_index: usize) -> DMat3 {
+        self.inertias[body_index]
     }
-    /// Returns the inverse inertia tensor about the body's center of mass,
+
+    /// Returns the inverse inertia tensor about a body's center of mass,
     /// expressed in body-frame axes.
-    pub fn inertia_inverse(&self, body_id: BodyId) -> DMat3 {
-        self.inertias_inverse[body_id.index()]
+    ///
+    /// # Panics
+    ///
+    /// Panics if `body_index` is out of bounds.
+    pub(crate) fn inertia_inverse(&self, body_index: usize) -> DMat3 {
+        self.inertias_inverse[body_index]
     }
 
     pub fn len(&self) -> usize {
@@ -99,20 +118,28 @@ impl Properties {
     }
 }
 
-/// Selects a specific body in body-indexed data.
+/// Selects a specific body within one [`World`](crate::world::world::World).
 ///
-/// `BodyId` instances are constructed within the crate. Library users receive
-/// IDs from the library rather than creating arbitrary identifiers themselves.
+/// IDs are issued by `WorldBuilder` and combine a process-local world identity
+/// with a dense body index. The index is private; users access body data through
+/// checked `World` methods.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BodyId(usize);
+pub struct BodyId {
+    world_id: u64,
+    index: usize,
+}
 
 impl BodyId {
-    pub(crate) fn new(id: usize) -> Self {
-        BodyId(id)
+    pub(crate) fn new(world_id: u64, index: usize) -> Self {
+        BodyId { world_id, index }
     }
 
     pub(crate) fn index(&self) -> usize {
-        self.0
+        self.index
+    }
+
+    pub(crate) fn world_id(&self) -> u64 {
+        self.world_id
     }
 }
 
@@ -150,41 +177,32 @@ mod tests {
     #[test]
     fn masses_are_returned_per_body() {
         let p = three_bodies();
-        assert_eq!(p.mass(BodyId::new(0)), 1.0);
-        assert_eq!(p.mass(BodyId::new(1)), 2.0);
-        assert_eq!(p.mass(BodyId::new(2)), 4.0);
+        assert_eq!(p.mass(0), 1.0);
+        assert_eq!(p.mass(1), 2.0);
+        assert_eq!(p.mass(2), 4.0);
     }
 
     #[test]
     fn inertias_are_returned_per_body() {
         let p = three_bodies();
-        assert!(
-            p.inertia(BodyId::new(0))
-                .abs_diff_eq(diag(1.0, 1.0, 1.0), EPS)
-        );
-        assert!(
-            p.inertia(BodyId::new(1))
-                .abs_diff_eq(diag(2.0, 3.0, 4.0), EPS)
-        );
-        assert!(
-            p.inertia(BodyId::new(2))
-                .abs_diff_eq(general_inertia(), EPS)
-        );
+        assert!(p.inertia(0).abs_diff_eq(diag(1.0, 1.0, 1.0), EPS));
+        assert!(p.inertia(1).abs_diff_eq(diag(2.0, 3.0, 4.0), EPS));
+        assert!(p.inertia(2).abs_diff_eq(general_inertia(), EPS));
     }
 
     #[test]
     fn mass_inverse_is_returned_per_body() {
         let p = three_bodies();
-        assert!((p.mass_inverse(BodyId::new(0)) - 1.0).abs() < EPS);
-        assert!((p.mass_inverse(BodyId::new(1)) - 0.5).abs() < EPS);
-        assert!((p.mass_inverse(BodyId::new(2)) - 0.25).abs() < EPS);
+        assert!((p.mass_inverse(0) - 1.0).abs() < EPS);
+        assert!((p.mass_inverse(1) - 0.5).abs() < EPS);
+        assert!((p.mass_inverse(2) - 0.25).abs() < EPS);
     }
 
     #[test]
     fn inertia_inverse_of_diagonal_is_reciprocal() {
         let p = three_bodies();
         let expected = diag(1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0);
-        assert!(p.inertia_inverse(BodyId::new(1)).abs_diff_eq(expected, EPS));
+        assert!(p.inertia_inverse(1).abs_diff_eq(expected, EPS));
     }
 
     // ---------- inverses are true inverses ----------
@@ -193,8 +211,7 @@ mod tests {
     fn mass_times_inverse_is_one() {
         let p = three_bodies();
         for i in 0..3 {
-            let id = BodyId::new(i);
-            assert!((p.mass(id) * p.mass_inverse(id) - 1.0).abs() < EPS);
+            assert!((p.mass(i) * p.mass_inverse(i) - 1.0).abs() < EPS);
         }
     }
 
@@ -202,8 +219,7 @@ mod tests {
     fn inertia_times_inverse_is_identity() {
         let p = three_bodies();
         for i in 0..3 {
-            let id = BodyId::new(i);
-            let product = p.inertia(id) * p.inertia_inverse(id);
+            let product = p.inertia(i) * p.inertia_inverse(i);
             assert!(
                 product.abs_diff_eq(DMat3::IDENTITY, EPS),
                 "body {i}: {product:?}"
@@ -214,16 +230,15 @@ mod tests {
     #[test]
     fn inverse_times_inertia_is_identity() {
         let p = three_bodies();
-        let id = BodyId::new(2);
-        let product = p.inertia_inverse(id) * p.inertia(id);
+        let product = p.inertia_inverse(2) * p.inertia(2);
         assert!(product.abs_diff_eq(DMat3::IDENTITY, EPS));
     }
 
     #[test]
     fn single_body_works() {
         let p = Properties::new(vec![5.0], vec![DMat3::IDENTITY]).unwrap();
-        assert_eq!(p.mass(BodyId::new(0)), 5.0);
-        assert!((p.mass_inverse(BodyId::new(0)) - 0.2).abs() < EPS);
+        assert_eq!(p.mass(0), 5.0);
+        assert!((p.mass_inverse(0) - 0.2).abs() < EPS);
     }
 
     // ---------- invalid mass ----------

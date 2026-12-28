@@ -6,7 +6,7 @@ use crate::{
     dynamics::sources::ForceSource,
     system::{
         loads::{Force, Frame, Load},
-        properties::{BodyId, Properties},
+        properties::Properties,
         state::State,
     },
 };
@@ -39,7 +39,7 @@ impl ForceSource for ConstantGravity {
         for i in 0..states.len() {
             loads[i].add_force(
                 Force {
-                    vector: self.acceleration * properties.mass(BodyId::new(i)),
+                    vector: self.acceleration * properties.mass(i),
                     point: DVec3::ZERO,
                     frame: Frame::World,
                 },
@@ -72,7 +72,7 @@ impl ForceSource for BasicEarthGravity {
     ) {
         for i in 0..states.len() {
             let r = states[i].position.length();
-            let constant = -3.986e14 * properties.mass(BodyId::new(i)) / (r * r * r);
+            let constant = -3.986e14 * properties.mass(i) / (r * r * r);
             let f = DVec3::new(
                 constant * states[i].position.x,
                 constant * states[i].position.y,

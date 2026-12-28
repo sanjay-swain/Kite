@@ -2,11 +2,18 @@ use crate::{
     constraint::{constraint::Constraint, solvers::ConstraintSolver},
     dynamics::Dynamics,
     integrator::Integrator,
-    system::{properties::BodyId, properties::Properties, state::State, time::SimTime},
+    system::{
+        properties::{BodyId, Properties},
+        state::State,
+        time::SimTime,
+    },
 };
+use glam::DMat3;
 
 /// Owns the simulation's states, properties, components, and clock.
 pub struct World {
+    world_id: u64,
+
     /// Simulation clock supplying elapsed time and the fixed step size.
     pub time: SimTime,
     states: Vec<State>,
@@ -30,22 +37,75 @@ impl World {
         &self.states
     }
 
-    /// Returns a copy of the state at the body index identified by `id`.
+    /// Returns a copy of the state selected by `id`.
     ///
-    /// The ID is not checked for membership in this world.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the ID's index is out of bounds for this world.
-    pub fn state(&self, id: BodyId) -> State {
-        self.states[id.index()]
+    /// Returns `None` if the ID belongs to another world or its index is out
+    /// of bounds.
+    pub fn state(&self, id: BodyId) -> Option<State> {
+        let index = self.body_index(id)?;
+        self.states.get(index).copied()
+    }
+
+    /// Returns the mass of the body selected by `id`, or `None` if the ID is
+    /// invalid for this world.
+    pub fn mass(&self, id: BodyId) -> Option<f64> {
+        let index = self.body_index(id)?;
+        Some(self.properties.mass(index))
+    }
+
+    /// Returns the inverse mass of the body selected by `id`, or `None` if the
+    /// ID is invalid for this world.
+    pub fn mass_inverse(&self, id: BodyId) -> Option<f64> {
+        let index = self.body_index(id)?;
+        Some(self.properties.mass_inverse(index))
+    }
+
+    /// Returns the inertia of the body selected by `id`, or `None` if the ID is
+    /// invalid for this world.
+    pub fn inertia(&self, id: BodyId) -> Option<DMat3> {
+        let index = self.body_index(id)?;
+        Some(self.properties.inertia(index))
+    }
+
+    /// Returns the inverse inertia of the body selected by `id`, or `None` if
+    /// the ID is invalid for this world.
+    pub fn inertia_inverse(&self, id: BodyId) -> Option<DMat3> {
+        let index = self.body_index(id)?;
+        Some(self.properties.inertia_inverse(index))
+    }
+
+    /// Returns the kinetic energy of the body selected by `id`, or `None` if
+    /// the ID is invalid for this world.
+    pub fn kinetic_energy(&self, id: BodyId) -> Option<f64> {
+        let index = self.body_index(id)?;
+        let state = &self.states[index];
+
+        let translational = 0.5 * self.properties.mass(index) * state.velocity.dot(state.velocity);
+        let rotational = 0.5
+            * state.angular_velocity.dot(
+                self.properties
+                    .inertia(index)
+                    .mul_vec3(state.angular_velocity),
+            );
+
+        Some(translational + rotational)
+    }
+
+    fn body_index(&self, id: BodyId) -> Option<usize> {
+        if self.world_id != id.world_id() {
+            return None;
+        }
+
+        let index = id.index();
+        (index < self.states.len() && index < self.properties.len()).then_some(index)
     }
 
     /// Assembles a world from owned components without validating them.
     ///
     /// [`WorldBuilder`](crate::world::world_builder::WorldBuilder) provides the
     /// validating construction path.
-    pub fn new(
+    pub(crate) fn new(
+        world_id: u64,
         time: SimTime,
         states: Vec<State>,
         properties: Properties,
@@ -55,6 +115,7 @@ impl World {
         integrator: Box<dyn Integrator>,
     ) -> Self {
         Self {
+            world_id,
             time,
             states,
             properties,

@@ -22,6 +22,7 @@ A source may add forces and pure torques to those loads. `NewtonEuler` currently
 
 Properties and states are immutable inputs; only per-body loads are mutable. Sources therefore cannot change mass, inertia, or states through the current API.
 
+Indexed `Properties` getters are crate-private. External force-source implementations receive `&Properties` but cannot directly read mass or inertia through those getters; a future public extension API must provide the required data explicitly.
 
 TODO: Revisit source and property ownership and borrowing to support source-driven changes to mass or other properties in the future.
 

@@ -6,7 +6,7 @@
 
 | Module | Responsibility |
 | --- | --- |
-| `system` | Defines the core simulation data structures: state, properties, loads, energy, and time. |
+| `system` | Defines the core simulation data structures: state, properties, loads, and time. |
 | `dynamics` | Computes state derivatives from properties, current states, and time. Contains the Newton–Euler implementation and force sources. |
 | `integrator` | Advances states over a time step using a dynamics implementation. Provides explicit and semi-implicit Euler integration. |
 | `world` | Owns simulation state and components and orchestrates fixed-step advancement. `WorldBuilder` validates configuration and constructs the world. |
@@ -22,14 +22,22 @@
 - Semi-implicit Euler is the default integrator; explicit Euler is also available.
 - Constraint support is deferred while the architecture is being refactored.
 
+## Current library scope
+
+`kite_core` currently provides rigid-body worlds constructed through `WorldBuilder`. The builder assigns a process-local unique `u64` ID from a shared `AtomicU64`, transferred to `World` by consuming `build()`. Public `BodyId` is `Copy`, with private world ID and index fields. `World::new` is crate-private. `World::state`, the property accessors, and `World::kinetic_energy` return `Option`, rejecting cross-world and out-of-range IDs with `None`. IDs issued by different builders are distinguished, and the current steppers preserve body count. Crate-private low-level property APIs use plain `usize` indices with documented out-of-bounds panics. No `Vec<BodyId>` registry is stored.
+
+The complete body-count and composition invariant is not yet enforced. `time`, `properties`, `constraints`, `dynamics`, `constraint_solver`, and `integrator` remain public, so callers can replace components and make body-indexed lengths inconsistent. Crate-visible constructors also remain available to other modules inside `kite_core`.
+
+Application-facing delete-and-rebuild, snapshot, and handle-remapping helpers are outside the current core scope. Missing reconstruction primitives and semantics are tracked below.
+
 ## Units
 
 The intended convention is SI units throughout `kite_core`. Units are documented at API boundaries rather than encoded in types or checked at runtime.
 
 ## TODOs
 
-- Rethink ownership of body-indexed properties, states, derivatives, and scratch buffers across the architecture. Establish and preserve one consistent body count at the ownership boundary rather than repeatedly validating lengths in hot loops. Current `dynamics` code does not enforce this guarantee, and slices alone cannot provide it.
-- During `world` module design, define body-deletion semantics and how stale `BodyId` values are invalidated or rejected.
+- Enforce body-count and ordering invariants through ownership. Prevent public and crate-internal paths from independently changing the lengths or ordering of states, properties, loads, derivatives, and scratch buffers after construction. Validate component composition at the ownership boundary and add mismatch tests; slices alone do not enforce this guarantee.
+- Defer application-facing delete-and-rebuild, snapshot, and handle-remapping convenience helpers. Before adding them, expose sufficient read-only primitives from the core and define reconstruction semantics for clock, force-source, and solver-state preservation. Complete reconstruction from `&World` is not currently generally available because force sources are moved into `dyn Dynamics`.
 - Perform a deferred, architecture-level body-frame/world-frame consistency review. Starting from the conventions in `system.md`, decide how rotational quantities must be transformed across `system`, `dynamics`, and `integrator`, including resolution of the known `NewtonEuler` torque/inertia mismatch documented in `dynamics.md`.
 
 ## Future ideas

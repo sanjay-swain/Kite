@@ -8,6 +8,17 @@ use crate::system::state::State;
 use crate::system::time::SimTime;
 use crate::world::world::World;
 use glam::DMat3;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_WORLD_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_world_id() -> u64 {
+    NEXT_WORLD_ID
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            current.checked_add(1)
+        })
+        .expect("World ID space exhausted")
+}
 
 /// Describes a body to add during world construction.
 pub struct BodyDesc {
@@ -22,6 +33,7 @@ pub struct BodyDesc {
 
 /// Collects body and force-source configuration and builds an owned [`World`].
 pub struct WorldBuilder {
+    world_id: u64,
     time: SimTime,
     bodies: Vec<BodyDesc>,
     sources: Vec<Box<dyn ForceSource>>,
@@ -41,6 +53,7 @@ impl WorldBuilder {
     /// Returns `PhysicsError::InvalidFrequency` if `hz` is zero.
     pub fn new(hz: u64) -> Result<Self, PhysicsError> {
         Ok(Self {
+            world_id: next_world_id(),
             time: SimTime::new(hz)?,
             bodies: Vec::new(),
             sources: Vec::new(),
@@ -55,7 +68,7 @@ impl WorldBuilder {
     /// State, mass, and inertia validation occurs during `build`.
     pub fn add_body(&mut self, desc: BodyDesc) -> BodyId {
         self.bodies.push(desc);
-        BodyId::new(self.bodies.len() - 1)
+        BodyId::new(self.world_id, self.bodies.len() - 1)
     }
 
     /// Appends a force source in evaluation order.
@@ -65,15 +78,6 @@ impl WorldBuilder {
         self.sources.push(s);
     }
 
-    // Maybe we do not need these?
-    // pub fn set_integrator(&mut self) -> Box<dyn Integrator> {
-    //     self.integrator.create(self.bodies.len())
-    // }
-    //
-    // pub fn set_constraint_solver(&mut self) -> Box<dyn ConstraintSolver> {
-    //     self.constraint_solver.create(self.bodies.len())
-    // }
-    //
 
     /// Consumes the builder and constructs a world.
     ///
@@ -110,6 +114,7 @@ impl WorldBuilder {
         let constraint_solver = self.constraint_solver.create(n);
 
         Ok(World::new(
+            self.world_id,
             self.time,
             states,
             properties,
@@ -166,9 +171,11 @@ mod tests {
     #[test]
     fn ids_are_sequential_from_zero() {
         let mut b = WorldBuilder::new(60).unwrap();
-        assert_eq!(b.add_body(desc(1.0)), BodyId::new(0));
-        assert_eq!(b.add_body(desc(1.0)), BodyId::new(1));
-        assert_eq!(b.add_body(desc(1.0)), BodyId::new(2));
+        let world_id = b.world_id;
+
+        assert_eq!(b.add_body(desc(1.0)), BodyId::new(world_id, 0));
+        assert_eq!(b.add_body(desc(1.0)), BodyId::new(world_id, 1));
+        assert_eq!(b.add_body(desc(1.0)), BodyId::new(world_id, 2));
     }
 
     #[test]
@@ -177,6 +184,29 @@ mod tests {
         let a = b.add_body(desc(1.0));
         let c = b.add_body(desc(1.0));
         assert_ne!(a, c);
+    }
+
+    #[test]
+    fn property_access_is_scoped_to_the_world() {
+        let mut first_builder = WorldBuilder::new(60).unwrap();
+        let first_id = first_builder.add_body(desc(2.0));
+        let first_world = first_builder.build().unwrap();
+
+        let mut second_builder = WorldBuilder::new(60).unwrap();
+        let second_id = second_builder.add_body(desc(3.0));
+        let second_world = second_builder.build().unwrap();
+
+        assert_eq!(first_world.mass(first_id), Some(2.0));
+        assert_eq!(second_world.mass(second_id), Some(3.0));
+        assert_eq!(first_world.mass(second_id), None);
+        assert!(
+            first_world
+                .inertia(first_id)
+                .unwrap()
+                .abs_diff_eq(DMat3::IDENTITY, EPS)
+        );
+        assert!(first_world.kinetic_energy(first_id).is_some());
+        assert!(first_world.kinetic_energy(second_id).is_none());
     }
 
     #[test]
@@ -195,7 +225,7 @@ mod tests {
         let w = b.build().unwrap();
         for (i, id) in ids.iter().enumerate() {
             let expected = DVec3::new(i as f64 + 1.0, 0.0, 0.0);
-            assert!(w.state(*id).position.abs_diff_eq(expected, EPS));
+            assert!(w.state(*id).unwrap().position.abs_diff_eq(expected, EPS));
         }
     }
 
@@ -266,11 +296,13 @@ mod tests {
         }
         assert!(
             w.state(id)
+                .unwrap()
                 .position
                 .abs_diff_eq(DVec3::new(1.0, 2.0, 3.0), 1e-9)
         );
         assert!(
             w.state(id)
+                .unwrap()
                 .velocity
                 .abs_diff_eq(DVec3::new(1.0, 2.0, 3.0), EPS)
         );
@@ -287,7 +319,7 @@ mod tests {
         });
         let mut w = b.build().unwrap();
         w.step();
-        assert!((w.state(id).position.x - 0.01).abs() < EPS);
+        assert!((w.state(id).unwrap().position.x - 0.01).abs() < EPS);
     }
 
     #[test]
@@ -301,8 +333,8 @@ mod tests {
         let mut w = b.build().unwrap();
         w.step();
         let expected = g * 0.01;
-        assert!(w.state(light).velocity.abs_diff_eq(expected, EPS));
-        assert!(w.state(heavy).velocity.abs_diff_eq(expected, EPS));
+        assert!(w.state(light).unwrap().velocity.abs_diff_eq(expected, EPS));
+        assert!(w.state(heavy).unwrap().velocity.abs_diff_eq(expected, EPS));
     }
 
     #[test]
@@ -319,6 +351,7 @@ mod tests {
         w.step();
         assert!(
             w.state(id)
+                .unwrap()
                 .velocity
                 .abs_diff_eq(DVec3::new(0.01, 0.01, 0.0), EPS)
         );
@@ -360,8 +393,18 @@ mod tests {
         for _ in 0..60 {
             w.step();
         }
-        assert!(w.state(still).position.abs_diff_eq(DVec3::ZERO, EPS));
-        assert!(w.state(moving).position.abs_diff_eq(DVec3::X, 1e-9));
+        assert!(
+            w.state(still)
+                .unwrap()
+                .position
+                .abs_diff_eq(DVec3::ZERO, EPS)
+        );
+        assert!(
+            w.state(moving)
+                .unwrap()
+                .position
+                .abs_diff_eq(DVec3::X, 1e-9)
+        );
     }
 
     // ---------- rotation passes through ----------
@@ -384,7 +427,7 @@ mod tests {
         for _ in 0..240 {
             w.step();
         }
-        let q = w.state(id).orientation;
+        let q = w.state(id).unwrap().orientation;
         assert!((q.z - 0.5_f64.sin()).abs() < 1e-4);
         assert!((q.w - 0.5_f64.cos()).abs() < 1e-4);
     }

@@ -4,7 +4,7 @@ use crate::{
     dynamics::{Dynamics, sources::ForceSource},
     system::{
         loads::Load,
-        properties::{BodyId, Properties},
+        properties::Properties,
         state::{State, StateDerivative},
     },
 };
@@ -59,13 +59,12 @@ impl Dynamics for NewtonEuler {
         //TODO: Add constraint solver loads here
 
         for i in 0..self.loads.len() {
-            state_derivatives[i].acceleration =
-                self.loads[i].force() * properties.mass_inverse(BodyId::new(i));
-            state_derivatives[i].angular_acceleration = properties.inertia_inverse(BodyId::new(i))
+            state_derivatives[i].acceleration = self.loads[i].force() * properties.mass_inverse(i);
+            state_derivatives[i].angular_acceleration = properties.inertia_inverse(i)
                 * (self.loads[i].torque()
                     - states[i]
                         .angular_velocity
-                        .cross(properties.inertia(BodyId::new(i)) * states[i].angular_velocity));
+                        .cross(properties.inertia(i) * states[i].angular_velocity));
         }
     }
 }

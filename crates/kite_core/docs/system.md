@@ -14,9 +14,11 @@ Masses are frame-independent scalars. Every inertia tensor stored in `Properties
 
 `State::position` tracks the body's center of mass in world coordinates. Future contact geometry may introduce additional body-frame offsets without changing this convention.
 
-## Body identity
+## Body identity and indexed access
 
-`BodyId` selects a specific body in body-indexed data. Instances are constructed within the crate, so library users cannot create arbitrary IDs directly. Higher-level ID issuance and usage are outside `system`'s scope.
+Public `BodyId` is `Copy` and contains private `world_id: u64` and `index: usize` fields. `WorldBuilder` issues the process-local unique world ID through a shared `AtomicU64`, and consuming `build()` transfers it to `World`. Library users cannot construct arbitrary IDs through the public API, although crate-internal code can. `World` accessors validate world identity and bounds, returning `None` for cross-world or out-of-range IDs. Higher-level ID issuance and usage are outside `system`'s scope.
+
+Crate-private low-level `Properties` accessors use plain `usize` vector indices, not public `BodyId`. They index body-ordered vectors directly and document that an out-of-bounds index panics. `Properties::new` and `len()` remain public. Public users select bodies through checked `World` state, property, and energy methods, which return `Option`. No `Vec<BodyId>` registry is stored.
 
 ## Current conventions
 
@@ -38,9 +40,9 @@ Masses are frame-independent scalars. Every inertia tensor stored in `Properties
 
 ## Energy and time
 
-- `kinetic_energy` computes one body's translational and rotational kinetic energy from `State` and `Properties`.
+- `World::kinetic_energy(BodyId)` returns `Option<f64>` and computes one body's translational and rotational kinetic energy after validating the ID and resolving its private index.
 - `SimTime` tracks fixed-frequency time using an integer step count. `dt_seconds` is `1 / hz`; `elapsed_seconds` is `step_count / hz`, avoiding cumulative `dt`-addition drift. Zero frequency is rejected.
 
 ## API documentation requirements
 
-Public fields and getters must state their meaning and frame at the point of use; locations must also state their reference point. `StateDerivative`, `Properties`, `loads`, `energy`, and `time` now document their core contracts; other modules are being updated incrementally.
+Public fields and getters must state their meaning and frame at the point of use; locations must also state their reference point. `StateDerivative`, `Properties`, `loads`, and `time` now document their core contracts; other modules are being updated incrementally.

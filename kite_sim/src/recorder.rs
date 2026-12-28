@@ -1,6 +1,5 @@
 use std::{fs::File, io::BufWriter, path::Path};
 
-use kite_core::system::energy::kinetic_energy;
 use kite_core::system::properties::BodyId;
 use kite_core::system::state::State;
 use kite_core::world::world::World;
@@ -49,6 +48,10 @@ impl Row {
     }
 }
 
+fn invalid_body_id() -> csv::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid body ID").into()
+}
+
 pub struct Recorder {
     writer: csv::Writer<BufWriter<File>>,
     ids: Vec<BodyId>,
@@ -67,12 +70,9 @@ impl Recorder {
     /// Writes one row per tracked body at time `t`.
     pub fn record(&mut self, t: f64, world: &World) -> Result<(), csv::Error> {
         for (i, id) in self.ids.iter().enumerate() {
-            self.writer.serialize(Row::new(
-                t,
-                i,
-                &world.state(*id),
-                kinetic_energy(world.states(), &world.properties, *id),
-            ))?;
+            let state = world.state(*id).ok_or_else(invalid_body_id)?;
+            let energy = world.kinetic_energy(*id).ok_or_else(invalid_body_id)?;
+            self.writer.serialize(Row::new(t, i, &state, energy))?;
         }
         Ok(())
     }
