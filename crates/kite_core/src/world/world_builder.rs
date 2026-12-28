@@ -9,12 +9,18 @@ use crate::system::time::SimTime;
 use crate::world::world::World;
 use glam::DMat3;
 
+/// Describes a body to add during world construction.
 pub struct BodyDesc {
+    /// Mass in kilograms.
     pub mass: f64,
-    pub inertia: DMat3, // body frame
+    /// Inertia about the center of mass in body-frame axes, in kg·m².
+    pub inertia: DMat3,
+    /// Initial state. Build requires finite components but does not check
+    /// quaternion normalization.
     pub state: State,
 }
 
+/// Collects body and force-source configuration and builds an owned [`World`].
 pub struct WorldBuilder {
     time: SimTime,
     bodies: Vec<BodyDesc>,
@@ -25,6 +31,14 @@ pub struct WorldBuilder {
 }
 
 impl WorldBuilder {
+    /// Creates a builder with a fixed frequency of `hz` hertz.
+    ///
+    /// Defaults to Newton–Euler dynamics, semi-implicit Euler integration, no
+    /// constraint solver, and no bodies or force sources.
+    ///
+    /// # Errors
+    ///
+    /// Returns `PhysicsError::InvalidFrequency` if `hz` is zero.
     pub fn new(hz: u64) -> Result<Self, PhysicsError> {
         Ok(Self {
             time: SimTime::new(hz)?,
@@ -36,11 +50,17 @@ impl WorldBuilder {
         })
     }
 
+    /// Appends a body and returns its zero-based sequential body ID.
+    ///
+    /// State, mass, and inertia validation occurs during `build`.
     pub fn add_body(&mut self, desc: BodyDesc) -> BodyId {
         self.bodies.push(desc);
         BodyId::new(self.bodies.len() - 1)
     }
 
+    /// Appends a force source in evaluation order.
+    ///
+    /// Ownership transfers to the dynamics implementation during `build`.
     pub fn add_force_source(&mut self, s: Box<dyn ForceSource>) {
         self.sources.push(s);
     }
@@ -55,6 +75,16 @@ impl WorldBuilder {
     // }
     //
 
+    /// Consumes the builder and constructs a world.
+    ///
+    /// Bodies retain insertion order. Initial states must be finite, and mass
+    /// properties are validated by [`Properties::new`]. Components are created
+    /// for the resulting body count, force sources are transferred to dynamics,
+    /// and the constraint collection starts empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a non-finite initial state or invalid mass properties.
     pub fn build(self) -> Result<World, PhysicsError> {
         let n = self.bodies.len();
 
