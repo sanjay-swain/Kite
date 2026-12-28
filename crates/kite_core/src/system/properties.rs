@@ -118,7 +118,7 @@ impl Properties {
     }
 }
 
-/// Selects a specific body within one [`World`](crate::world::world::World).
+/// Selects a specific body within one [`World`](crate::world::World).
 ///
 /// IDs are issued by `WorldBuilder` and combine a process-local world identity
 /// with a dense body index. The index is private; users access body data through

@@ -3,7 +3,7 @@ pub mod recorder;
 use glam::{DMat3, DQuat, DVec3};
 use kite_core::dynamics::sources::gravity_source::ConstantGravity;
 use kite_core::system::state::State;
-use kite_core::world::world_builder::{BodyDesc, WorldBuilder};
+use kite_core::world::{BodyDesc, WorldBuilder};
 use recorder::Recorder;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

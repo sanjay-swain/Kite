@@ -2,7 +2,7 @@ use std::{fs::File, io::BufWriter, path::Path};
 
 use kite_core::system::properties::BodyId;
 use kite_core::system::state::State;
-use kite_core::world::world::World;
+use kite_core::world::World;
 use serde::Serialize;
 
 #[derive(Serialize)]
