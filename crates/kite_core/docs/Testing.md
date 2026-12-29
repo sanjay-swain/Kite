@@ -4,7 +4,7 @@ Status: review of the current test suite. `src/constraint/**` is excluded from t
 
 ## Scope
 
-The workspace currently reports **101 passing tests** in eleven inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **97 tests in nine files** discussed here.
+The workspace currently reports **104 passing tests** in eleven inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **100 tests in nine files** discussed here.
 
 No external `tests/` integration-test directory, compile-fail tests, property-based test framework, or mutation tests were found. The World tests are integration-style in behavior, but they still live inline with the implementation.
 
@@ -18,7 +18,7 @@ Tests are useful for detecting regressions and documenting behavior. They cannot
 | `src/dynamics/newton_euler.rs` | 13 | Source registration and replacement, linear acceleration, multiple sources, mass dependence, gravity, external-torque frame transformation, gyroscopic terms, source call counts, load reset, and determinism | Good linear and rotational-frame coverage using observable derivative outputs. |
 | `src/dynamics/sources/gravity_source.rs` | 4 | Constant-gravity mass scaling, inverse-square direction and magnitude, surface boundary, and invalid-distance errors | Direct source coverage, including operating-range validation. |
 | `src/integrator.rs` | 2 | Default kind, factory dispatch, and derivative-evaluation counts | Direct selection and orchestration coverage. |
-| `src/integrator/euler.rs` | 3 | Explicit and semi-implicit linear ordering, pre-step evaluation, and error propagation | Direct behavioral coverage without changing rotational policy. |
+| `src/integrator/euler.rs` | 6 | Linear ordering, pre-step evaluation, error propagation, body-frame quaternion derivatives, multiplication order, and old-angular-velocity behavior | Direct behavioral coverage without changing rotational policy. |
 | `src/system/loads.rs` | 20 | Force/torque frame conversions, rotation round-trips, lever arms, body/world frames, accumulation, and default loads | Strong pure-mathematical coverage. |
 | `src/system/properties.rs` | 18 | Per-body getters, inverse properties, mass/inertia validation, length mismatch, and empty input | Good low-level mathematical and validation coverage, with some validation gaps. |
 | `src/system/time.rs` | 11 | Frequency validation, `dt`, advancing, elapsed time, step count, monotonicity, whole seconds, and no-drift behavior | Good deterministic coverage, with some overlapping tests. |
@@ -55,7 +55,7 @@ Several tests exercise behavior rather than storage:
 - `loads_do_not_accumulate_across_calls`
 - `same_inputs_give_same_output`
 
-These cover useful linear- and angular-dynamics contracts. Non-identity tests now cover external-torque transformation and the body-frame gyroscopic term. Explicit Euler quaternion kinematics and broader rotational integration remain untested.
+These cover useful linear- and angular-dynamics contracts, including external-torque transformation and the body-frame gyroscopic term.
 
 ### Gravity sources
 
@@ -72,9 +72,12 @@ These tests exercise source outputs directly, including analytical force values 
 - `factory_dispatches_to_requested_euler_implementation`
 - `explicit_euler_uses_pre_step_velocity_for_position`
 - `semi_implicit_euler_uses_updated_velocity_for_position`
+- `explicit_euler_rotation_matches_body_derivative_at_identity`
+- `explicit_euler_rotation_multiplies_on_the_right`
+- `explicit_euler_rotation_uses_old_angular_velocity`
 - `euler_integrators_propagate_errors_before_mutating_state`
 
-These tests use dynamics test doubles to verify update ordering, pre-step inputs, dispatch, call counts, and error behavior directly.
+These tests use dynamics test doubles to verify update ordering, pre-step inputs, dispatch, call counts, and error behavior directly. Rotational regressions cover the body-frame derivative, right multiplication, and use of old angular velocity; broader rotational error accumulation remains open.
 
 ### Public World behavior
 
@@ -119,7 +122,7 @@ Smoke tests can still miss incorrect positions, velocities, derivatives, and bod
 
 ### Dynamics and integration
 
-- No direct rotational Euler tests with non-identity orientations or small-angle boundary coverage.
+- No rotational error-accumulation comparisons or small-angle boundary coverage.
 - No analytical convergence tests or systematic metamorphic tests.
 
 ### Validation
@@ -154,7 +157,7 @@ Do not delete the suite wholesale. Use an incremental **keep / rewrite / remove*
 
 1. **Keep** the strong pure-mathematical, validation, and public-behavior tests.
 2. **Rewrite** weak tests with observable assertions before removing them.
-3. **Resolve Explicit Euler quaternion kinematics** and add non-identity rotational regressions.
+3. **Characterize rotational error accumulation** and decide unit-quaternion enforcement.
 4. **Add compile-fail tests** when restricted constructors or capabilities need enforcement.
 5. **Add analytical, convergence, and property-based checks** for numerical behavior where fixed examples are insufficient.
 

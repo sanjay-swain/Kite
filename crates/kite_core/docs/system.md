@@ -10,6 +10,16 @@ Use plain `glam` vectors and matrices with explicit frame documentation rather t
 
 Masses are frame-independent scalars. Every inertia tensor stored in `Properties`, including its inverse, is about the corresponding body's center of mass and expressed in body-frame axes.
 
+### Quaternion contract
+
+`State::orientation` is assumed to be a **unit quaternion** `q` representing a body-to-world rotation:
+
+- `v_world = q * v_body`
+- `v_body = q⁻¹ * v_world`
+- For body-frame angular velocity, `q_dot = 0.5 * q ⊗ (ω_body, 0)` and incremental orientation updates use `q_new = q_old * dq_body`.
+
+Right multiplication defines the frame order; it does not make a finite-step update exact for time-varying angular velocity. These transformations preserve vector lengths only when `q` is normalized. `WorldBuilder` currently checks finite state components but does not enforce normalization; enforcement at builder and direct trait boundaries remains an open design decision tracked in `integrator.md` and `architecture.md`.
+
 ## Reference point
 
 `State::position` tracks the body's center of mass in world coordinates. Future contact geometry may introduce additional body-frame offsets without changing this convention.
@@ -28,7 +38,7 @@ Crate-private low-level `Properties` accessors use plain `usize` vector indices,
 | --- | --- |
 | `State::position` | World-frame position of the body's center of mass. |
 | `State::velocity` | World-frame vector. |
-| `State::orientation` | Quaternion used as `orientation * body_vector`, implying a body-to-world rotation. |
+| `State::orientation` | Unit quaternion assumed for `orientation * body_vector`, representing a body-to-world rotation; normalization enforcement is still open. |
 | `State::angular_velocity` | Body-frame vector. |
 | `StateDerivative::acceleration` | World-frame linear acceleration. |
 | `StateDerivative::angular_acceleration` | Body-frame angular acceleration. |
@@ -36,7 +46,6 @@ Crate-private low-level `Properties` accessors use plain `usize` vector indices,
 | `Force::vector` and `Torque::torque` | World- or body-frame input, selected by `Frame`. |
 | `Force::point` | Body-frame point relative to the center of mass, regardless of the force vector's frame. |
 | `Load` force and torque | World-frame vectors. |
-
 
 ## Energy and time
 

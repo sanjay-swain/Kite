@@ -17,6 +17,7 @@
 
 - `Dynamics` separates derivative evaluation from time integration.
 - `Integrator` separates time stepping from the dynamics implementation.
+- `State::orientation` is assumed to be a unit body-to-world quaternion. Angular velocity, angular acceleration, and inertia are body-frame quantities, while accumulated loads are world-frame. Reviewed load conversions, `NewtonEuler` torque transformation, and Euler orientation updates follow this convention; unit-quaternion enforcement remains open below.
 - `ForceSource::compute_loads`, `Dynamics::derivative`, `Integrator::step`, and `World::step` return `Result<(), PhysicsError>`. Errors propagate to callers, and `World` advances its clock only after successful integration.
 - `DynamicsKind` and `IntegratorKind` select implementations behind these traits.
 - Newton–Euler is currently the only and default dynamics implementation.
@@ -40,7 +41,8 @@ The intended convention is SI units throughout `kite_core`. Units are documented
 
 - **Deferred invariant enforcement:** Structural enforcement of equal body-indexed lengths and ordering is deferred. Current `World` construction prevents resizing canonical storage through the public API, but public traits accept independent slices and mutable slices can reorder entries. Revisit before exposing the library more broadly or adding deletion, substepping, or solver scratch.
 - Defer application-facing delete-and-rebuild, snapshot, and handle-remapping convenience helpers. Before adding them, expose sufficient read-only primitives from the core and define reconstruction semantics for clock, force-source, and solver-state preservation. Complete reconstruction from `&World` is not currently generally available because force sources are moved into `dyn Dynamics`.
-- Perform the remaining architecture-level frame review for Explicit Euler quaternion kinematics and unit-quaternion enforcement, starting from the conventions in `system.md`. The `NewtonEuler` external-torque frame mismatch has been resolved and covered by non-identity regression tests.
+- **Frame formula corrections completed:** `NewtonEuler` transforms external torque into the body frame, and Explicit Euler uses `q_dot = 0.5 * q_old ⊗ (ω_old, 0)` with right multiplication. Non-identity regressions cover both corrections.
+- **Frame contract enforcement remains open:** Decide whether builder and direct trait boundaries reject or normalize non-unit quaternions, and characterize rotational error accumulation and the semi-implicit small-angle policy before declaring the full frame review complete.
 
 ## Future ideas
 

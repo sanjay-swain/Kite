@@ -35,12 +35,9 @@ impl Integrator for ExplicitEuler {
 
             let q = states[i].orientation;
             let w = states[i].angular_velocity;
-            let dq_dt = DQuat::from_xyzw(
-                0.5 * (w.x * q.x + w.y * q.z - w.z * q.y),
-                0.5 * (-w.x * q.z + w.y * q.w + w.z * q.x),
-                0.5 * (w.x * q.y - w.y * q.x + w.z * q.w),
-                0.5 * (-w.x * q.x - w.y * q.y - w.z * q.z),
-            );
+            let omega = DQuat::from_xyzw(w.x, w.y, w.z, 0.0);
+            // Body-frame angular velocity requires right multiplication.
+            let dq_dt = (q * omega) * 0.5;
 
             states[i].orientation = (q + dq_dt * dt).normalize();
             states[i].angular_velocity += state_derivatives[i].angular_acceleration * dt;
@@ -118,6 +115,8 @@ mod tests {
         calls: usize,
         seen_times: Vec<f64>,
         seen_positions: Vec<DVec3>,
+        seen_orientations: Vec<DQuat>,
+        seen_angular_velocities: Vec<DVec3>,
     }
 
     impl StubDynamics {
@@ -131,6 +130,8 @@ mod tests {
                 calls: 0,
                 seen_times: Vec::new(),
                 seen_positions: Vec::new(),
+                seen_orientations: Vec::new(),
+                seen_angular_velocities: Vec::new(),
             }
         }
 
@@ -156,6 +157,10 @@ mod tests {
             self.seen_times.push(t);
             self.seen_positions
                 .extend(states.iter().map(|state| state.position));
+            self.seen_orientations
+                .extend(states.iter().map(|state| state.orientation));
+            self.seen_angular_velocities
+                .extend(states.iter().map(|state| state.angular_velocity));
 
             if self.fail {
                 return Err(PhysicsError::OutsideOperatingRange);
@@ -219,6 +224,61 @@ mod tests {
         assert_eq!(dynamics.seen_positions, vec![initial_state().position]);
     }
 
+    fn rotational_state(orientation: DQuat, angular_velocity: DVec3) -> State {
+        State {
+            position: DVec3::ZERO,
+            velocity: DVec3::ZERO,
+            orientation,
+            angular_velocity,
+        }
+    }
+
+    fn assert_quat_eq(actual: DQuat, expected: DQuat) {
+        let close = |a: f64, b: f64| (a - b).abs() < EPS;
+        assert!(
+            close(actual.x, expected.x)
+                && close(actual.y, expected.y)
+                && close(actual.z, expected.z)
+                && close(actual.w, expected.w),
+            "expected {expected:?}, got {actual:?}"
+        );
+    }
+
+    fn run_rotation_step(
+        integrator: &mut dyn Integrator,
+        initial: State,
+        angular_acceleration: DVec3,
+        dt: f64,
+    ) -> (State, StateDerivative, StubDynamics) {
+        let properties = props();
+        let mut dynamics = StubDynamics::new(DVec3::ZERO);
+        dynamics.result.angular_acceleration = angular_acceleration;
+        let mut states = [initial];
+        let mut derivatives = [StateDerivative::ZERO];
+
+        integrator
+            .step(
+                &mut dynamics,
+                &properties,
+                &mut states,
+                &mut derivatives,
+                T,
+                dt,
+            )
+            .unwrap();
+
+        (states[0], derivatives[0], dynamics)
+    }
+
+    fn assert_rotation_input(dynamics: &StubDynamics, initial: State) {
+        assert_eq!(dynamics.calls, 1);
+        assert_eq!(dynamics.seen_orientations, vec![initial.orientation]);
+        assert_eq!(
+            dynamics.seen_angular_velocities,
+            vec![initial.angular_velocity]
+        );
+    }
+
     #[test]
     fn explicit_euler_uses_pre_step_velocity_for_position() {
         let initial = initial_state();
@@ -247,6 +307,44 @@ mod tests {
         assert_pre_step_evaluation(&dynamics);
         assert_eq!(state.orientation, DQuat::IDENTITY);
         assert_eq!(state.angular_velocity, DVec3::ZERO);
+    }
+
+    // ---------- rotational kinematics ----------
+
+    #[test]
+    fn explicit_euler_rotation_matches_body_derivative_at_identity() {
+        let initial = rotational_state(DQuat::IDENTITY, DVec3::X);
+        let (state, _, dynamics) =
+            run_rotation_step(&mut ExplicitEuler::new(), initial, DVec3::ZERO, 0.1);
+        let expected = DQuat::from_xyzw(0.05, 0.0, 0.0, 1.0).normalize();
+
+        assert_quat_eq(state.orientation, expected);
+        assert_rotation_input(&dynamics, initial);
+    }
+
+    #[test]
+    fn explicit_euler_rotation_multiplies_on_the_right() {
+        let s = 0.5_f64.sqrt();
+        let initial = rotational_state(DQuat::from_xyzw(s, 0.0, 0.0, s), DVec3::Y);
+        let (state, _, dynamics) =
+            run_rotation_step(&mut ExplicitEuler::new(), initial, DVec3::ZERO, 0.1);
+        let expected = DQuat::from_xyzw(s, 0.05 * s, 0.05 * s, s).normalize();
+
+        assert_quat_eq(state.orientation, expected);
+        assert_rotation_input(&dynamics, initial);
+    }
+
+    #[test]
+    fn explicit_euler_rotation_uses_old_angular_velocity() {
+        let initial = rotational_state(DQuat::IDENTITY, DVec3::X);
+        let (state, derivative, dynamics) =
+            run_rotation_step(&mut ExplicitEuler::new(), initial, DVec3::X, 0.1);
+        let expected = DQuat::from_xyzw(0.05, 0.0, 0.0, 1.0).normalize();
+
+        assert_quat_eq(state.orientation, expected);
+        assert_vec_eq(state.angular_velocity, DVec3::new(1.1, 0.0, 0.0));
+        assert_vec_eq(derivative.angular_acceleration, DVec3::X);
+        assert_rotation_input(&dynamics, initial);
     }
 
     fn assert_error_before_mutation(integrator: &mut dyn Integrator) {

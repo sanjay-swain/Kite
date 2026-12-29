@@ -29,10 +29,10 @@ Both implementations use the World-owned derivative buffer supplied for the curr
 
 | Implementation | Linear state | Rotational state |
 | --- | --- | --- |
-| `ExplicitEuler` | Position advances with the pre-step velocity; velocity is then updated with the pre-step acceleration. | Orientation is computed from the pre-step orientation and angular velocity using a component-wise quaternion derivative, then normalized. Angular velocity is updated afterward. |
+| `ExplicitEuler` | Position advances with the pre-step velocity; velocity is then updated with the pre-step acceleration. | Orientation uses projected forward Euler in ambient quaternion space: `q_dot = 0.5 * q_old ⊗ (ω_old, 0)`, `q_raw = q_old + q_dot * dt`, then `q_raw` is normalized. Angular velocity is updated afterward. |
 | `SemiImplicitEuler` | Velocity is updated first; position then advances with the updated velocity. | Angular velocity is updated first. Orientation is right-multiplied by an SO(3) exponential (axis-angle) increment constructed from the updated angular velocity, then normalized. |
 
-The orientation update is Lie-group-based: it applies an SO(3) exponential increment to the current orientation. This does not make the overall rotational scheme implicit, semi-implicit, or symplectic, and it does not preserve rotational phase-space structure. The "semi-implicit" description applies only to the linear update; angular velocity is still advanced using derivatives evaluated at the pre-step state.
+Semi-implicit orientation uses an SO(3) exponential increment, while Explicit Euler uses projected forward Euler in ambient quaternion space followed by normalization. These are different update methods, so their results need not match when angular acceleration is nonzero. The exponential map alone does not make the scheme fully implicit or guarantee phase-space preservation. The "semi-implicit" description refers to using updated velocity; derivatives are still evaluated at the pre-step state.
 
 For `SemiImplicitEuler`, the orientation update is skipped when `angular_velocity.length() * dt <= 1e-6` radians. The threshold was intended to handle floating-point errors near zero, but its necessity is unverified. Nonzero rotations at or below the threshold are discarded rather than approximated. Because the comparison uses rotation angle while normalization uses angular velocity, its effectiveness as a floating-point guard also depends on `dt`.
 
@@ -43,12 +43,12 @@ For `SemiImplicitEuler`, the orientation update is skipped when `angular_velocit
 
 ## Things to be decided
 
-- The intended quaternion derivative for `ExplicitEuler` is deferred to the architecture-level frame review tracked in `architecture.md`. Its formula needs verification against the conventions in `system.md`; in particular, the x component uses `w.x * q.x`.
+- Decide whether `WorldBuilder` and direct trait boundaries should reject non-unit quaternions or normalize them explicitly; all frame transformations assume unit quaternions.
 
 ## TODOs
 
 - Define and add general finiteness checks within `Integrator::step` for received derivatives, updated states, and quaternion normalization results. Current implementations return `Result` and propagate dynamics errors, but do not yet perform comprehensive NaN/infinity checks.
-- Add direct Euler tests for rotational kinematics with non-identity orientations. Linear update ordering, pre-step evaluation, error propagation, default/factory dispatch, and derivative-evaluation count now have direct coverage.
+- Add broader rotational integration tests for accumulated error and non-identity orientations. Explicit Euler’s body-frame derivative, right multiplication, and old-angular-velocity behavior now have focused regressions.
 - Decide the `SemiImplicitEuler` small-angle policy before changing the implementation:
   - Keeping `1e-6` avoids near-zero normalization but discards real rotations and depends on `dt`.
   - Using `angle > 0.0` retains nonzero rotations and avoids exact-zero normalization, but does not resolve near-zero rounding or non-finite inputs.
