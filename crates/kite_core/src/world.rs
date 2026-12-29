@@ -285,10 +285,12 @@ impl WorldBuilder {
 
 #[cfg(test)]
 mod tests {
+    use crate::dynamics::sources::ForceSource;
     use crate::dynamics::sources::gravity_source::ConstantGravity;
     use crate::error::PhysicsError;
-    use crate::system::properties::BodyId;
-    use crate::system::state::State;
+    use crate::system::loads::{Force, Frame, Load, Torque};
+    use crate::system::properties::{BodyId, Properties};
+    use crate::system::state::{State, StateDerivative};
     use crate::world::{BodyDesc, WorldBuilder};
     use glam::{DMat3, DQuat, DVec3};
 
@@ -308,6 +310,70 @@ mod tests {
             mass,
             inertia: DMat3::IDENTITY,
             state: state_at(DVec3::ZERO, DVec3::ZERO),
+        }
+    }
+
+    fn assert_derivative_eq(
+        actual: StateDerivative,
+        expected_acceleration: DVec3,
+        expected_angular_acceleration: DVec3,
+    ) {
+        assert!(
+            actual.acceleration.abs_diff_eq(expected_acceleration, EPS),
+            "expected acceleration {expected_acceleration:?}, got {:?}",
+            actual.acceleration
+        );
+        assert!(
+            actual
+                .angular_acceleration
+                .abs_diff_eq(expected_angular_acceleration, EPS),
+            "expected angular acceleration {expected_angular_acceleration:?}, got {:?}",
+            actual.angular_acceleration
+        );
+    }
+
+    fn assert_zero_derivative(actual: StateDerivative) {
+        assert_derivative_eq(actual, DVec3::ZERO, DVec3::ZERO);
+    }
+
+    fn assert_linear_state_eq(actual: State, expected_position: DVec3, expected_velocity: DVec3) {
+        assert!(
+            actual.position.abs_diff_eq(expected_position, EPS),
+            "expected position {expected_position:?}, got {:?}",
+            actual.position
+        );
+        assert!(
+            actual.velocity.abs_diff_eq(expected_velocity, EPS),
+            "expected velocity {expected_velocity:?}, got {:?}",
+            actual.velocity
+        );
+    }
+
+    struct PositionTimeLoads {
+        apply_torque: bool,
+    }
+
+    impl ForceSource for PositionTimeLoads {
+        fn compute_loads(
+            &self,
+            _properties: &Properties,
+            states: &[State],
+            t: f64,
+            loads: &mut [Load],
+        ) {
+            for (load, state) in loads.iter_mut().zip(states) {
+                let scale = state.position.x + t;
+                load.add_force(
+                    Force::new(DVec3::X * scale, DVec3::ZERO, Frame::World),
+                    state.orientation,
+                );
+                if self.apply_torque {
+                    load.add_torque(
+                        Torque::new(DVec3::Y * scale, Frame::World),
+                        state.orientation,
+                    );
+                }
+            }
         }
     }
 
@@ -439,6 +505,138 @@ mod tests {
         assert!(WorldBuilder::new(60).unwrap().build().is_ok());
     }
 
+    // ---------- state derivatives ----------
+
+    #[test]
+    fn initial_derivatives_are_zero_and_match_body_count() {
+        let mut b = WorldBuilder::new(60).unwrap();
+        let ids: Vec<_> = (0..3)
+            .map(|i| {
+                b.add_body(BodyDesc {
+                    mass: 2.0,
+                    inertia: DMat3::IDENTITY,
+                    state: state_at(DVec3::X * (i + 1) as f64, DVec3::ZERO),
+                })
+            })
+            .collect();
+        b.add_force_source(Box::new(PositionTimeLoads { apply_torque: true }));
+        let w = b.build().unwrap();
+
+        assert_eq!(w.state_derivatives().len(), w.states().len());
+        assert_eq!(w.state_derivatives().len(), ids.len());
+        for (i, id) in ids.iter().enumerate() {
+            assert_zero_derivative(w.state_derivatives()[i]);
+            assert_zero_derivative(w.state_derivative(*id).unwrap());
+        }
+    }
+
+    #[test]
+    fn empty_world_derivatives_stay_empty_after_step() {
+        let mut w = WorldBuilder::new(60).unwrap().build().unwrap();
+
+        assert!(w.states().is_empty());
+        assert!(w.state_derivatives().is_empty());
+
+        w.step();
+
+        assert!(w.states().is_empty());
+        assert!(w.state_derivatives().is_empty());
+    }
+
+    #[test]
+    fn stepped_derivatives_follow_body_order() {
+        let params = [(1.0, 2.0), (2.0, 3.0), (4.0, 5.0)];
+        let mut b = WorldBuilder::new(60).unwrap();
+        let ids: Vec<_> = params
+            .iter()
+            .map(|&(x, mass)| {
+                b.add_body(BodyDesc {
+                    mass,
+                    inertia: DMat3::IDENTITY,
+                    state: state_at(DVec3::X * x, DVec3::ZERO),
+                })
+            })
+            .collect();
+        b.add_force_source(Box::new(PositionTimeLoads { apply_torque: true }));
+        let mut w = b.build().unwrap();
+
+        w.step();
+
+        assert_eq!(w.state_derivatives().len(), ids.len());
+        for (i, (&(x, mass), id)) in params.iter().zip(ids.iter()).enumerate() {
+            let expected_acceleration = DVec3::X * (x / mass);
+            let expected_angular_acceleration = DVec3::Y * x;
+            assert_derivative_eq(
+                w.state_derivatives()[i],
+                expected_acceleration,
+                expected_angular_acceleration,
+            );
+            assert_derivative_eq(
+                w.state_derivative(*id).unwrap(),
+                expected_acceleration,
+                expected_angular_acceleration,
+            );
+        }
+    }
+
+    #[test]
+    fn stepped_derivatives_use_pre_step_state_and_time() {
+        let mut b = WorldBuilder::new(1).unwrap();
+        let id = b.add_body(BodyDesc {
+            mass: 2.0,
+            inertia: DMat3::IDENTITY,
+            state: state_at(DVec3::X, DVec3::ZERO),
+        });
+        b.add_force_source(Box::new(PositionTimeLoads {
+            apply_torque: false,
+        }));
+        let mut w = b.build().unwrap();
+
+        w.step();
+        assert_derivative_eq(w.state_derivative(id).unwrap(), DVec3::X * 0.5, DVec3::ZERO);
+
+        // The second step starts at x = 1.5 and t = 1, so a = (1.5 + 1) / 2.
+        // Re-evaluating with the post-step state and time would give a different value.
+        w.step();
+        assert_derivative_eq(
+            w.state_derivative(id).unwrap(),
+            DVec3::X * 1.25,
+            DVec3::ZERO,
+        );
+    }
+
+    #[test]
+    fn state_rejects_cross_world_ids() {
+        let mut first_builder = WorldBuilder::new(60).unwrap();
+        let first_id = first_builder.add_body(desc(1.0));
+        let first_world = first_builder.build().unwrap();
+
+        let mut second_builder = WorldBuilder::new(60).unwrap();
+        let second_id = second_builder.add_body(desc(1.0));
+        let second_world = second_builder.build().unwrap();
+
+        assert!(first_world.state(first_id).is_some());
+        assert!(second_world.state(second_id).is_some());
+        assert!(first_world.state(second_id).is_none());
+        assert!(second_world.state(first_id).is_none());
+    }
+
+    #[test]
+    fn state_derivative_rejects_cross_world_ids() {
+        let mut first_builder = WorldBuilder::new(60).unwrap();
+        let first_id = first_builder.add_body(desc(1.0));
+        let first_world = first_builder.build().unwrap();
+
+        let mut second_builder = WorldBuilder::new(60).unwrap();
+        let second_id = second_builder.add_body(desc(1.0));
+        let second_world = second_builder.build().unwrap();
+
+        assert!(first_world.state_derivative(first_id).is_some());
+        assert!(second_world.state_derivative(second_id).is_some());
+        assert!(first_world.state_derivative(second_id).is_none());
+        assert!(second_world.state_derivative(first_id).is_none());
+    }
+
     // ---------- configuration reaches the world ----------
 
     #[test]
@@ -520,22 +718,43 @@ mod tests {
     // ---------- sizes ----------
 
     #[test]
-    fn multi_body_world_steps_without_panicking() {
-        // Exercises every scratch buffer (loads, derivatives, stage states) at n = 5.
+    fn multi_body_world_steps_with_expected_states_and_derivatives() {
         let mut b = WorldBuilder::new(120).unwrap();
-        for i in 0..5 {
-            b.add_body(BodyDesc {
-                mass: 1.0 + i as f64,
-                inertia: DMat3::IDENTITY,
-                state: state_at(DVec3::new(i as f64, 0.0, 0.0), DVec3::Y),
-            });
-        }
+        let ids: Vec<_> = (0..5)
+            .map(|i| {
+                b.add_body(BodyDesc {
+                    mass: 1.0 + i as f64,
+                    inertia: DMat3::IDENTITY,
+                    state: state_at(DVec3::new(i as f64, 0.0, 0.0), DVec3::Y),
+                })
+            })
+            .collect();
+        let gravity = DVec3::new(0.0, -9.81, 0.0);
         b.add_force_source(Box::new(ConstantGravity {
-            acceleration: DVec3::new(0.0, -9.81, 0.0),
+            acceleration: gravity,
         }));
         let mut w = b.build().unwrap();
-        for _ in 0..200 {
+
+        let steps = 200;
+        for _ in 0..steps {
             w.step();
+        }
+
+        assert_eq!(w.states().len(), ids.len());
+        assert_eq!(w.state_derivatives().len(), w.states().len());
+
+        let dt = 1.0 / 120.0;
+        let elapsed = steps as f64 * dt;
+        // Semi-implicit Euler applies each updated velocity to that step's position.
+        let expected_y = elapsed + 0.5 * gravity.y * elapsed * (elapsed + dt);
+        let expected_velocity = DVec3::Y * (1.0 + gravity.y * elapsed);
+
+        for (i, id) in ids.iter().enumerate() {
+            let expected_position = DVec3::new(i as f64, expected_y, 0.0);
+            assert_linear_state_eq(w.states()[i], expected_position, expected_velocity);
+            assert_linear_state_eq(w.state(*id).unwrap(), expected_position, expected_velocity);
+            assert_derivative_eq(w.state_derivatives()[i], gravity, DVec3::ZERO);
+            assert_derivative_eq(w.state_derivative(*id).unwrap(), gravity, DVec3::ZERO);
         }
     }
 

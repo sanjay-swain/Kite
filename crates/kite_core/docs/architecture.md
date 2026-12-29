@@ -37,10 +37,11 @@ The intended convention is SI units throughout `kite_core`. Units are documented
 
 ## TODOs
 
-- Enforce body-count and ordering invariants through ownership. Prevent public and crate-internal paths from independently changing the lengths or ordering of states, properties, loads, derivatives, and scratch buffers after construction. Validate component composition at the ownership boundary and add mismatch tests; slices alone do not enforce this guarantee.
+- **Deferred invariant enforcement:** Structural enforcement of equal body-indexed lengths and ordering is deferred. Current `World` construction prevents resizing canonical storage through the public API, but public traits accept independent slices and mutable slices can reorder entries. Revisit before exposing the library more broadly or adding deletion, substepping, or solver scratch.
 - Defer application-facing delete-and-rebuild, snapshot, and handle-remapping convenience helpers. Before adding them, expose sufficient read-only primitives from the core and define reconstruction semantics for clock, force-source, and solver-state preservation. Complete reconstruction from `&World` is not currently generally available because force sources are moved into `dyn Dynamics`.
 - Perform a deferred, architecture-level body-frame/world-frame consistency review. Starting from the conventions in `system.md`, decide how rotational quantities must be transformed across `system`, `dynamics`, and `integrator`, including resolution of the known `NewtonEuler` torque/inertia mismatch documented in `dynamics.md`.
 
 ## Future ideas
 
 - Investigate energy-growth and energy-stability diagnostics across `system`, `dynamics`, and `integrator`. This may belong in a separate diagnostics module rather than adding monitoring methods to `Integrator`; the owning module is undecided.
+- **Capability-based access:** Investigate small, purpose-specific capabilities with restricted constructors and narrow methods, such as load accumulation, instead of exposing mutable slices. Capabilities should compose without creating a god-object context, avoid raw mutable-slice escape hatches, and remain formulation-specific where needed—for example, separating Newton–Euler load accumulation from energy-based dynamics.
