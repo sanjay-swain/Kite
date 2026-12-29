@@ -4,7 +4,7 @@ Status: review of the current test suite. `src/constraint/**` is excluded from t
 
 ## Scope
 
-The workspace currently reports **94 passing tests** in nine inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **90 tests in seven files** discussed here.
+The workspace currently reports **99 passing tests** in eleven inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **95 tests in nine files** discussed here.
 
 No external `tests/` integration-test directory, compile-fail tests, property-based test framework, or mutation tests were found. The World tests are integration-style in behavior, but they still live inline with the implementation.
 
@@ -17,6 +17,8 @@ Tests are useful for detecting regressions and documenting behavior. They cannot
 | `src/dynamics/gauss_seidel.rs` | 2 | Solutions of one fixed 3×3 and one fixed 6×6 linear system | Solver-related deferred coverage. Limited examples, with no convergence-edge or failure-case coverage. |
 | `src/dynamics/newton_euler.rs` | 11 | Source registration and replacement, linear acceleration, multiple sources, mass dependence, gravity, source call counts, load reset, and determinism | Good linear-behavior coverage using observable derivative outputs. |
 | `src/dynamics/sources/gravity_source.rs` | 4 | Constant-gravity mass scaling, inverse-square direction and magnitude, surface boundary, and invalid-distance errors | Direct source coverage, including operating-range validation. |
+| `src/integrator.rs` | 2 | Default kind, factory dispatch, and derivative-evaluation counts | Direct selection and orchestration coverage. |
+| `src/integrator/euler.rs` | 3 | Explicit and semi-implicit linear ordering, pre-step evaluation, and error propagation | Direct behavioral coverage without changing rotational policy. |
 | `src/system/loads.rs` | 20 | Force/torque frame conversions, rotation round-trips, lever arms, body/world frames, accumulation, and default loads | Strong pure-mathematical coverage. |
 | `src/system/properties.rs` | 18 | Per-body getters, inverse properties, mass/inertia validation, length mismatch, and empty input | Good low-level mathematical and validation coverage, with some validation gaps. |
 | `src/system/time.rs` | 11 | Frequency validation, `dt`, advancing, elapsed time, step count, monotonicity, whole seconds, and no-drift behavior | Good deterministic coverage, with some overlapping tests. |
@@ -62,6 +64,16 @@ These cover useful linear-dynamics contracts. Non-identity-orientation angular a
 
 These tests exercise source outputs directly, including analytical force values and operating-range errors.
 
+### Euler integration
+
+- `default_integrator_is_semi_implicit_euler`
+- `factory_dispatches_to_requested_euler_implementation`
+- `explicit_euler_uses_pre_step_velocity_for_position`
+- `semi_implicit_euler_uses_updated_velocity_for_position`
+- `euler_integrators_propagate_errors_before_mutating_state`
+
+These tests use dynamics test doubles to verify update ordering, pre-step inputs, dispatch, call counts, and error behavior directly.
+
 ### Public World behavior
 
 Useful World-level examples include:
@@ -105,7 +117,7 @@ Smoke tests can still miss incorrect positions, velocities, derivatives, and bod
 
 ### Dynamics and integration
 
-- No direct Euler integrator tests.
+- No direct rotational Euler tests with non-identity orientations or small-angle boundary coverage.
 - No non-identity-orientation Newton–Euler angular-acceleration tests.
 - No analytical convergence tests or systematic metamorphic tests.
 
@@ -141,7 +153,7 @@ Do not delete the suite wholesale. Use an incremental **keep / rewrite / remove*
 
 1. **Keep** the strong pure-mathematical, validation, and public-behavior tests.
 2. **Rewrite** weak tests with observable assertions before removing them.
-3. **Add direct component tests** for Euler integrators.
+3. **Strengthen validation tests** with specific error variants and remaining inertia branches.
 4. **Add compile-fail tests** when restricted constructors or capabilities need enforcement.
 5. **Add analytical, convergence, and property-based checks** for numerical behavior where fixed examples are insufficient.
 
@@ -149,6 +161,5 @@ Examples of meaningful replacements:
 
 - Strengthen `one_bad_body_among_good_ones_fails_the_build` and `non_finite_initial_state_is_rejected` to assert their specific `PhysicsError` variants.
 - Optionally fold the focused empty-world derivative assertions into `empty_world_is_allowed` to remove overlapping smoke coverage.
-
 
 The goal should be fewer implementation-coupled tests and stronger behavioral contracts, not a particular test count.

@@ -48,14 +48,13 @@ For `SemiImplicitEuler`, the orientation update is skipped when `angular_velocit
 ## TODOs
 
 - Define and add general finiteness checks within `Integrator::step` for received derivatives, updated states, and quaternion normalization results. Current implementations return `Result` and propagate dynamics errors, but do not yet perform comprehensive NaN/infinity checks.
-- Add focused tests for the default kind, factory/dispatch behavior, and derivative-evaluation count.
-- Add direct Euler tests for linear update ordering and rotational kinematics with non-identity orientations. Existing world tests exercise the default semi-implicit integrator indirectly; `euler.rs` has no direct tests.
+- Add direct Euler tests for rotational kinematics with non-identity orientations. Linear update ordering, pre-step evaluation, error propagation, default/factory dispatch, and derivative-evaluation count now have direct coverage.
 - Decide the `SemiImplicitEuler` small-angle policy before changing the implementation:
   - Keeping `1e-6` avoids near-zero normalization but discards real rotations and depends on `dt`.
   - Using `angle > 0.0` retains nonzero rotations and avoids exact-zero normalization, but does not resolve near-zero rounding or non-finite inputs.
   - A zero-safe exponential-map utility is the longer-term robust option.
 
-  Characterize zero angular velocity and tiny rotations accumulated over many steps with focused tests.
+  Characterize tiny rotations accumulated over many steps with focused tests; zero angular velocity is covered by the linear tests.
 
 ## Future ideas
 
