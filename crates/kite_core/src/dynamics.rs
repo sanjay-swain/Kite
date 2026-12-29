@@ -3,6 +3,7 @@
 
 use crate::dynamics::newton_euler::NewtonEuler;
 use crate::dynamics::sources::ForceSource;
+use crate::error::PhysicsError;
 use crate::system::properties::Properties;
 use crate::system::state::{State, StateDerivative};
 
@@ -27,13 +28,17 @@ pub trait Dynamics {
     /// `t` is the elapsed simulation time in seconds, allowing sources to vary
     /// their loads with time. The resulting accelerations are written to
     /// `state_derivatives`; this method does not advance `states`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error reported by a force source during derivative evaluation.
     fn derivative(
         &mut self,
         properties: &Properties,
         states: &[State],
         t: f64,
         state_derivatives: &mut [StateDerivative],
-    );
+    ) -> Result<(), PhysicsError>;
 }
 
 /// Selects a dynamics implementation.

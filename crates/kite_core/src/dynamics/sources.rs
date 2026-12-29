@@ -1,6 +1,9 @@
 //! External load sources used during derivative evaluation.
 
-use crate::system::{loads::Load, properties::Properties, state::State};
+use crate::{
+    error::PhysicsError,
+    system::{loads::Load, properties::Properties, state::State},
+};
 
 pub mod gravity_source;
 
@@ -14,5 +17,15 @@ pub trait ForceSource {
     /// `properties` and `states` are immutable inputs, and `t` is elapsed
     /// simulation time in seconds. Loads use world-frame axes, with torque
     /// about the corresponding body's center of mass.
-    fn compute_loads(&self, properties: &Properties, states: &[State], t: f64, loads: &mut [Load]);
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if this source cannot evaluate loads for the supplied states.
+    fn compute_loads(
+        &self,
+        properties: &Properties,
+        states: &[State],
+        t: f64,
+        loads: &mut [Load],
+    ) -> Result<(), PhysicsError>;
 }

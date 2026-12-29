@@ -1,4 +1,5 @@
 use crate::dynamics::Dynamics;
+use crate::error::PhysicsError;
 use crate::integrator::Integrator;
 use crate::system::properties::Properties;
 use crate::system::state::{State, StateDerivative};
@@ -24,9 +25,9 @@ impl Integrator for ExplicitEuler {
         state_derivatives: &mut [StateDerivative],
         t: f64,
         dt: f64,
-    ) {
+    ) -> Result<(), PhysicsError> {
         // Update the state_derivatives
-        dynamics.derivative(properties, &states, t, state_derivatives);
+        dynamics.derivative(properties, &states, t, state_derivatives)?;
 
         for i in 0..states.len() {
             states[i].position += states[i].velocity * dt;
@@ -44,6 +45,8 @@ impl Integrator for ExplicitEuler {
             states[i].orientation = (q + dq_dt * dt).normalize();
             states[i].angular_velocity += state_derivatives[i].angular_acceleration * dt;
         }
+
+        Ok(())
     }
 }
 
@@ -68,9 +71,9 @@ impl Integrator for SemiImplicitEuler {
         state_derivatives: &mut [StateDerivative],
         t: f64,
         dt: f64,
-    ) {
+    ) -> Result<(), PhysicsError> {
         // Update the state_derivatives
-        dynamics.derivative(properties, &states, t, state_derivatives);
+        dynamics.derivative(properties, &states, t, state_derivatives)?;
 
         for i in 0..states.len() {
             states[i].velocity += state_derivatives[i].acceleration * dt;
@@ -86,5 +89,7 @@ impl Integrator for SemiImplicitEuler {
                 states[i].orientation = (states[i].orientation * dq).normalize();
             }
         }
+
+        Ok(())
     }
 }

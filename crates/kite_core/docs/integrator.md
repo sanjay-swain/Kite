@@ -4,11 +4,11 @@ Status: documents `integrator.rs` and `euler.rs`.
 
 ## Responsibility and dependencies
 
-`integrator` defines the state-advance boundary above `dynamics` and `system`. `Integrator::step` receives dynamics, immutable properties, mutable body-state and state-derivative slices, elapsed time `t`, and step size `dt`; it returns no error. The state-derivative slice is owned by `World` for the current orchestration. Implementations can retain separate ephemeral scratch data because `step` takes `&mut self`.
+`integrator` defines the state-advance boundary above `dynamics` and `system`. `Integrator::step` receives dynamics, immutable properties, mutable body-state and state-derivative slices, elapsed time `t`, and step size `dt`; it returns `Result<(), PhysicsError>`. The state-derivative slice is owned by `World` for the current orchestration. Implementations can retain separate ephemeral scratch data because `step` takes `&mut self`.
 
 `IntegratorKind` selects explicit or semi-implicit Euler through the crate-private `create` factory. Semi-implicit Euler is the default. Current Euler constructors need no body count because `World` supplies their canonical state-derivative buffer.
 
-The dependency direction is `system` -> `dynamics` -> `integrator`, with `world` orchestrating. In the current direct call, `World::step` supplies pre-advance elapsed time and fixed `dt`, then advances `SimTime` after integration returns.
+The dependency direction is `system` -> `dynamics` -> `integrator`, with `world` orchestrating. In the current direct call, `World::step` supplies pre-advance elapsed time and fixed `dt`, then advances `SimTime` only after successful integration.
 
 ## Decisions
 
@@ -17,7 +17,7 @@ The dependency direction is `system` -> `dynamics` -> `integrator`, with `world`
 
 ## Current derivative evaluation
 
-Both `ExplicitEuler::step` and `SemiImplicitEuler::step` call `Dynamics::derivative` exactly once before their state-update loops. The call receives the immutable properties, pre-update states, and `t`; the resulting derivatives are written to the World-owned buffer supplied through `Integrator::step` and then consumed by the update loop. Neither implementation currently substeps or evaluates dynamics additional times within a fixed world step.
+Both `ExplicitEuler::step` and `SemiImplicitEuler::step` call `Dynamics::derivative` exactly once before their state-update loops and propagate any error before entering those loops. The call receives the immutable properties, pre-update states, and `t`; the resulting derivatives are written to the World-owned buffer supplied through `Integrator::step` and then consumed by the update loop. Neither implementation currently substeps or evaluates dynamics additional times within a fixed world step.
 
 `World::state_derivatives()` exposes this buffer read-only in body order, while `World::state_derivative(id)` returns a checked copy. Its entries are initialized to zero and, after stepping, describe the evaluation at the pre-update states and pre-step time rather than a fresh evaluation at the advanced states.
 
@@ -47,7 +47,7 @@ For `SemiImplicitEuler`, the orientation update is skipped when `angular_velocit
 
 ## TODOs
 
-- Define and add finiteness checks within `Integrator::step` for received derivatives, updated states, and quaternion normalization results. Current implementations return `()` and perform no NaN/infinity checks; decide whether violations should use `Result` or another error mechanism.
+- Define and add general finiteness checks within `Integrator::step` for received derivatives, updated states, and quaternion normalization results. Current implementations return `Result` and propagate dynamics errors, but do not yet perform comprehensive NaN/infinity checks.
 - Add focused tests for the default kind, factory/dispatch behavior, and derivative-evaluation count.
 - Add direct Euler tests for linear update ordering and rotational kinematics with non-identity orientations. Existing world tests exercise the default semi-implicit integrator indirectly; `euler.rs` has no direct tests.
 - Decide the `SemiImplicitEuler` small-angle policy before changing the implementation:

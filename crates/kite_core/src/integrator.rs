@@ -1,4 +1,5 @@
 use crate::dynamics::Dynamics;
+use crate::error::PhysicsError;
 use crate::integrator::euler::ExplicitEuler;
 use crate::integrator::euler::SemiImplicitEuler;
 
@@ -17,6 +18,10 @@ pub trait Integrator {
     /// the step duration, both in seconds. `dynamics` is mutably borrowed for
     /// derivative evaluation while the caller retains ownership; `properties`
     /// is immutable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error reported by dynamics or encountered during integration.
     fn step(
         &mut self,
         dynamics: &mut dyn Dynamics,
@@ -25,7 +30,7 @@ pub trait Integrator {
         state_derivatives: &mut [StateDerivative],
         t: f64,
         dt: f64,
-    );
+    ) -> Result<(), PhysicsError>;
 }
 
 /// Identifies an integrator implementation for world construction.

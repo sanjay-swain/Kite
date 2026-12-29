@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut rec = Recorder::new("output/run.csv", vec![body1])?;
     rec.record(0.0, &world)?; // initial state
     for step in 1..=2400 {
-        world.step();
+        world.step()?;
         if step % 4 == 0 {
             // record every 4th step
             rec.record(world.time().elapsed_seconds(), &world)?;

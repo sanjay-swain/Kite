@@ -16,7 +16,7 @@ In the current API, `ForceSource::compute_loads` receives:
 - `t`, the elapsed simulation time in seconds.
 - A mutable slice of per-body `Load` values.
 
-A source may add forces and pure torques to those loads. `NewtonEuler` currently clears its load buffers before calling each source once, then computes accelerations from the accumulated loads. This keeps effect-specific logic out of the integrator and allows time-dependent loads.
+A source may add forces and pure torques to those loads. `compute_loads` returns `Result<(), PhysicsError>` so domain failures can be reported without panicking. `NewtonEuler` clears its load buffers before calling each source once, propagates source errors, then computes accelerations from the accumulated loads. This keeps effect-specific logic out of the integrator and allows time-dependent loads.
 
 `Dynamics::set_force_sources` intentionally replaces the complete source collection on every call; passing an empty vector clears all sources. This is a trait-wide contract, distinguishing `set` from an additive operation.
 
@@ -32,9 +32,9 @@ TODO: Revisit source and property ownership and borrowing to support source-driv
 
 Under the crate's SI convention, acceleration is in m/s², positions in metres, masses in kilograms, and forces in newtons. The Earth gravitational parameter is `3.986e14 m³/s²`.
 
-TODO: Define and enforce the valid domain for `BasicEarthGravity`, which is intended for orbital mechanics around Earth. The origin is invalid; decide whether positions below Earth's surface should also be rejected and whether violations should cause an intentional panic or another error mechanism. The current implementation has no domain check and divides by zero at the origin.
+`BasicEarthGravity` uses a mean Earth radius of `6_371_000 m`. Finite distances at or above that radius are valid. Below-surface positions, the origin, and non-finite distances return `PhysicsError::OutsideOperatingRange`. The error propagates through derivative evaluation and integration; `World::step` advances its clock only after successful integration.
 
-TODO: Add direct tests for both gravity sources, including direction and magnitude for `BasicEarthGravity` and domain behavior once decided. Current `ConstantGravity` coverage is indirect through `NewtonEuler`.
+Direct tests cover `ConstantGravity` mass scaling and `BasicEarthGravity` inverse-square direction and magnitude, the surface boundary, and below-surface, origin, and non-finite distance errors. A World-level test verifies error propagation without state, derivative, or clock advancement.
 
 ## Newton-Euler evaluation
 
@@ -44,7 +44,7 @@ The angular calculation currently uses world-frame `Load::torque()` directly alo
 
 TODO: Resolve the rotational frame mismatch through the architecture-level body-frame/world-frame review tracked in `architecture.md`, rather than through an isolated `NewtonEuler` decision. Add rotational tests with non-identity orientations after the intended transformations are decided; current tests in `newton_euler.rs` do not cover this case.
 
-TODO: Add finiteness checks within `Dynamics::derivative` for accumulated loads and computed accelerations, and define how NaN or infinity should be reported. The method currently returns `()` and performs no such checks.
+TODO: Add general finiteness checks within `Dynamics::derivative` for accumulated loads and computed accelerations, and define how NaN or infinity should be reported. The method now returns `Result`, but does not yet check every accumulated load and computed acceleration.
 
 ## Implementation selection
 

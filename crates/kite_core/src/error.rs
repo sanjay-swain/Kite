@@ -8,6 +8,7 @@ pub enum PhysicsError {
     InvalidFrequency(u64),
     InsufficientData,
     InvalidState,
+    OutsideOperatingRange,
 }
 
 impl fmt::Display for PhysicsError {
@@ -31,6 +32,10 @@ impl fmt::Display for PhysicsError {
 
             PhysicsError::InvalidState => {
                 write!(f, "The state of a body is not finite")
+            }
+
+            PhysicsError::OutsideOperatingRange => {
+                write!(f, "The body is outside the force source's operating range")
             }
         }
     }

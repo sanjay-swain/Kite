@@ -31,7 +31,7 @@ Only frequency, bodies, and force sources are publicly configurable through the 
 
 ## Stepping and access
 
-`World::step` reads the pre-step elapsed time and fixed `dt`, calls the owned integrator with the borrowed dynamics, immutable properties, and mutable states and state derivatives, then advances the clock. It does not evaluate constraints or call the constraint solver.
+`World::step` reads the pre-step elapsed time and fixed `dt`, calls the owned integrator with the borrowed dynamics, immutable properties, and mutable states and state derivatives, and returns `Result<(), PhysicsError>`. It advances the clock only after successful integration and propagates dynamics or integrator errors to the caller. It does not evaluate constraints or call the constraint solver.
 
 `time()` returns a read-only `&SimTime`. `states()` returns a read-only slice in body order. `state(id)` returns `Option<State>`: a copied state for an ID with a matching world ID, or `None` for a cross-world or stale ID. `mass`, `mass_inverse`, `inertia`, `inertia_inverse`, and `kinetic_energy` also return `Option` and use the same world-ID check. Successful builder construction guarantees that public IDs issued for the world have valid indices, so accessors direct-index canonical storage after this check rather than repeating length checks.
 

@@ -4,7 +4,7 @@ Status: review of the current test suite. `src/constraint/**` is excluded from t
 
 ## Scope
 
-The workspace currently reports **89 passing tests** in eight inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **85 tests in six files** discussed here.
+The workspace currently reports **94 passing tests** in nine inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **90 tests in seven files** discussed here.
 
 No external `tests/` integration-test directory, compile-fail tests, property-based test framework, or mutation tests were found. The World tests are integration-style in behavior, but they still live inline with the implementation.
 
@@ -16,10 +16,11 @@ Tests are useful for detecting regressions and documenting behavior. They cannot
 | --- | ---:| --- | --- |
 | `src/dynamics/gauss_seidel.rs` | 2 | Solutions of one fixed 3×3 and one fixed 6×6 linear system | Solver-related deferred coverage. Limited examples, with no convergence-edge or failure-case coverage. |
 | `src/dynamics/newton_euler.rs` | 11 | Source registration and replacement, linear acceleration, multiple sources, mass dependence, gravity, source call counts, load reset, and determinism | Good linear-behavior coverage using observable derivative outputs. |
+| `src/dynamics/sources/gravity_source.rs` | 4 | Constant-gravity mass scaling, inverse-square direction and magnitude, surface boundary, and invalid-distance errors | Direct source coverage, including operating-range validation. |
 | `src/system/loads.rs` | 20 | Force/torque frame conversions, rotation round-trips, lever arms, body/world frames, accumulation, and default loads | Strong pure-mathematical coverage. |
 | `src/system/properties.rs` | 18 | Per-body getters, inverse properties, mass/inertia validation, length mismatch, and empty input | Good low-level mathematical and validation coverage, with some validation gaps. |
 | `src/system/time.rs` | 11 | Frequency validation, `dt`, advancing, elapsed time, step count, monotonicity, whole seconds, and no-drift behavior | Good deterministic coverage, with some overlapping tests. |
-| `src/world.rs` | 23 | Builder validation, IDs, initial-state ordering, straight-line motion, gravity, multiple sources, body independence, rotation, derivative-accessor initialization and post-step values, multi-body buffer preservation, empty worlds, and cross-world state/derivative rejection | Useful public behavior coverage with some remaining smoke tests. |
+| `src/world.rs` | 24 | Builder validation, IDs, initial-state ordering, straight-line motion, gravity, multiple sources, body independence, rotation, derivative-accessor initialization and post-step values, multi-body buffer preservation, empty worlds, cross-world state/derivative rejection, and step-error propagation | Useful public behavior coverage with some remaining smoke tests. |
 
 The two Gauss–Seidel tests should not be treated as evidence of active constraint-solver or World behavior. They only demonstrate that the iterative routine finds expected solutions for two fixed systems.
 
@@ -52,6 +53,15 @@ Several tests exercise behavior rather than storage:
 
 These cover useful linear-dynamics contracts. Non-identity-orientation angular acceleration remains untested; the World tests now cover angular derivatives only with identity orientation and zero initial angular velocity.
 
+### Gravity sources
+
+- `constant_gravity_scales_force_with_mass`
+- `basic_earth_gravity_computes_inverse_square_attraction`
+- `basic_earth_gravity_accepts_the_surface_boundary`
+- `basic_earth_gravity_rejects_invalid_distances`
+
+These tests exercise source outputs directly, including analytical force values and operating-range errors.
+
 ### Public World behavior
 
 Useful World-level examples include:
@@ -71,6 +81,7 @@ Useful World-level examples include:
 - `stepped_derivatives_use_pre_step_state_and_time`
 - `state_rejects_cross_world_ids`
 - `state_derivative_rejects_cross_world_ids`
+- `step_propagates_errors_without_advancing_state_or_time`
 
 These tests connect construction, dynamics, integration, and public accessors instead of merely inspecting storage. The derivative tests exercise both slice and per-ID accessors with distinct expected values. The multi-body test also verifies analytical post-step states, derivatives, buffer lengths, and slice/ID ordering.
 
@@ -95,7 +106,6 @@ Smoke tests can still miss incorrect positions, velocities, derivatives, and bod
 ### Dynamics and integration
 
 - No direct Euler integrator tests.
-- No direct gravity-source tests; `BasicEarthGravity` is untested.
 - No non-identity-orientation Newton–Euler angular-acceleration tests.
 - No analytical convergence tests or systematic metamorphic tests.
 
@@ -131,7 +141,7 @@ Do not delete the suite wholesale. Use an incremental **keep / rewrite / remove*
 
 1. **Keep** the strong pure-mathematical, validation, and public-behavior tests.
 2. **Rewrite** weak tests with observable assertions before removing them.
-3. **Add direct component tests** for Euler integrators and gravity sources.
+3. **Add direct component tests** for Euler integrators.
 4. **Add compile-fail tests** when restricted constructors or capabilities need enforcement.
 5. **Add analytical, convergence, and property-based checks** for numerical behavior where fixed examples are insufficient.
 

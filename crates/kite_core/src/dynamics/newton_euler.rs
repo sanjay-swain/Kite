@@ -2,6 +2,7 @@
 
 use crate::{
     dynamics::{Dynamics, sources::ForceSource},
+    error::PhysicsError,
     system::{
         loads::Load,
         properties::Properties,
@@ -45,13 +46,13 @@ impl Dynamics for NewtonEuler {
         states: &[State],
         t: f64,
         state_derivatives: &mut [StateDerivative],
-    ) {
+    ) -> Result<(), PhysicsError> {
         // Clear out the old loads.
         self.reset();
 
         // First based on current state find the forces from the required sources.
         for force in &self.force_sources {
-            force.compute_loads(&properties, &states, t, &mut self.loads);
+            force.compute_loads(&properties, &states, t, &mut self.loads)?;
         }
 
         //TODO: Add Caller inputs here
@@ -66,6 +67,8 @@ impl Dynamics for NewtonEuler {
                         .angular_velocity
                         .cross(properties.inertia(i) * states[i].angular_velocity));
         }
+
+        Ok(())
     }
 }
 
@@ -100,25 +103,42 @@ mod tests {
     /// Test source: adds a fixed world-frame force to every body.
     struct PushAll(DVec3);
     impl ForceSource for PushAll {
-        fn compute_loads(&self, _p: &Properties, states: &[State], _t: f64, loads: &mut [Load]) {
+        fn compute_loads(
+            &self,
+            _p: &Properties,
+            states: &[State],
+            _t: f64,
+            loads: &mut [Load],
+        ) -> Result<(), PhysicsError> {
             for (load, s) in loads.iter_mut().zip(states) {
                 load.add_force(Force::new(self.0, DVec3::ZERO, Frame::World), s.orientation);
             }
+
+            Ok(())
         }
     }
 
     /// Test source: counts how many times it is evaluated.
     struct Counter(Rc<Cell<usize>>);
     impl ForceSource for Counter {
-        fn compute_loads(&self, _p: &Properties, _s: &[State], _t: f64, _l: &mut [Load]) {
+        fn compute_loads(
+            &self,
+            _p: &Properties,
+            _s: &[State],
+            _t: f64,
+            _l: &mut [Load],
+        ) -> Result<(), PhysicsError> {
             self.0.set(self.0.get() + 1);
+
+            Ok(())
         }
     }
 
     /// Runs one derivative evaluation on a single body of the given mass.
     fn accel_of(d: &mut NewtonEuler, mass: f64) -> DVec3 {
         let mut out = zero_derivs(1);
-        d.derivative(&props(&[mass]), &[rest_state()], 0.0, &mut out);
+        d.derivative(&props(&[mass]), &[rest_state()], 0.0, &mut out)
+            .unwrap();
         out[0].acceleration
     }
 
@@ -191,7 +211,8 @@ mod tests {
             &[rest_state(), rest_state()],
             0.0,
             &mut out,
-        );
+        )
+        .unwrap();
         assert!(
             out[0]
                 .acceleration
@@ -215,7 +236,8 @@ mod tests {
             &[rest_state(), rest_state()],
             0.0,
             &mut out,
-        );
+        )
+        .unwrap();
         assert!(out[0].acceleration.abs_diff_eq(g, EPS));
         assert!(out[1].acceleration.abs_diff_eq(g, EPS));
     }
@@ -230,9 +252,9 @@ mod tests {
         let mut out = zero_derivs(1);
         let p = props(&[1.0]);
 
-        d.derivative(&p, &[rest_state()], 0.0, &mut out);
+        d.derivative(&p, &[rest_state()], 0.0, &mut out).unwrap();
         assert_eq!(count.get(), 1);
-        d.derivative(&p, &[rest_state()], 0.0, &mut out);
+        d.derivative(&p, &[rest_state()], 0.0, &mut out).unwrap();
         assert_eq!(count.get(), 2);
     }
 
@@ -244,8 +266,8 @@ mod tests {
         let mut out = zero_derivs(1);
         let p = props(&[1.0]);
 
-        d.derivative(&p, &[rest_state()], 0.0, &mut out);
-        d.derivative(&p, &[rest_state()], 0.0, &mut out);
+        d.derivative(&p, &[rest_state()], 0.0, &mut out).unwrap();
+        d.derivative(&p, &[rest_state()], 0.0, &mut out).unwrap();
         assert!(
             out[0]
                 .acceleration

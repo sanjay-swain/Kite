@@ -150,7 +150,12 @@ impl World {
     /// the simulation clock.
     ///
     /// Constraints and the constraint solver are not currently evaluated.
-    pub fn step(&mut self) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error reported by dynamics or the integrator. The simulation
+    /// clock advances only after successful integration.
+    pub fn step(&mut self) -> Result<(), PhysicsError> {
         let t = self.time.elapsed_seconds();
         let dt = self.time.dt_seconds();
 
@@ -161,9 +166,11 @@ impl World {
             &mut self.state_derivatives,
             t,
             dt,
-        );
+        )?;
 
         self.time.advance();
+
+        Ok(())
     }
 }
 
@@ -286,7 +293,7 @@ impl WorldBuilder {
 #[cfg(test)]
 mod tests {
     use crate::dynamics::sources::ForceSource;
-    use crate::dynamics::sources::gravity_source::ConstantGravity;
+    use crate::dynamics::sources::gravity_source::{BasicEarthGravity, ConstantGravity};
     use crate::error::PhysicsError;
     use crate::system::loads::{Force, Frame, Load, Torque};
     use crate::system::properties::Properties;
@@ -360,7 +367,7 @@ mod tests {
             states: &[State],
             t: f64,
             loads: &mut [Load],
-        ) {
+        ) -> Result<(), PhysicsError> {
             for (load, state) in loads.iter_mut().zip(states) {
                 let scale = state.position.x + t;
                 load.add_force(
@@ -374,6 +381,8 @@ mod tests {
                     );
                 }
             }
+
+            Ok(())
         }
     }
 
@@ -527,7 +536,7 @@ mod tests {
         assert!(w.states().is_empty());
         assert!(w.state_derivatives().is_empty());
 
-        w.step();
+        w.step().unwrap();
 
         assert!(w.states().is_empty());
         assert!(w.state_derivatives().is_empty());
@@ -550,7 +559,7 @@ mod tests {
         b.add_force_source(Box::new(PositionTimeLoads { apply_torque: true }));
         let mut w = b.build().unwrap();
 
-        w.step();
+        w.step().unwrap();
 
         assert_eq!(w.state_derivatives().len(), ids.len());
         for (i, (&(x, mass), id)) in params.iter().zip(ids.iter()).enumerate() {
@@ -582,12 +591,12 @@ mod tests {
         }));
         let mut w = b.build().unwrap();
 
-        w.step();
+        w.step().unwrap();
         assert_derivative_eq(w.state_derivative(id).unwrap(), DVec3::X * 0.5, DVec3::ZERO);
 
         // The second step starts at x = 1.5 and t = 1, so a = (1.5 + 1) / 2.
         // Re-evaluating with the post-step state and time would give a different value.
-        w.step();
+        w.step().unwrap();
         assert_derivative_eq(
             w.state_derivative(id).unwrap(),
             DVec3::X * 1.25,
@@ -627,6 +636,31 @@ mod tests {
         assert!(second_world.state_derivative(first_id).is_none());
     }
 
+    #[test]
+    fn step_propagates_errors_without_advancing_state_or_time() {
+        let mut b = WorldBuilder::new(60).unwrap();
+        let id = b.add_body(BodyDesc {
+            mass: 1.0,
+            inertia: DMat3::IDENTITY,
+            state: state_at(DVec3::X * 6_000_000.0, DVec3::ZERO),
+        });
+        b.add_force_source(Box::new(BasicEarthGravity::new()));
+        let mut w = b.build().unwrap();
+        let initial_state = w.state(id).unwrap();
+        let initial_time = w.time().elapsed_seconds();
+
+        let result = w.step();
+
+        assert!(matches!(result, Err(PhysicsError::OutsideOperatingRange)));
+        assert_linear_state_eq(
+            w.state(id).unwrap(),
+            initial_state.position,
+            initial_state.velocity,
+        );
+        assert_zero_derivative(w.state_derivative(id).unwrap());
+        assert_eq!(w.time().elapsed_seconds(), initial_time);
+    }
+
     // ---------- configuration reaches the world ----------
 
     #[test]
@@ -640,7 +674,7 @@ mod tests {
         });
         let mut w = b.build().unwrap();
         for _ in 0..10 {
-            w.step();
+            w.step().unwrap();
         }
         assert!(
             w.state(id)
@@ -666,7 +700,7 @@ mod tests {
             state: state_at(DVec3::ZERO, DVec3::X),
         });
         let mut w = b.build().unwrap();
-        w.step();
+        w.step().unwrap();
         assert!((w.state(id).unwrap().position.x - 0.01).abs() < EPS);
     }
 
@@ -679,7 +713,7 @@ mod tests {
         let heavy = b.add_body(desc(50.0));
         b.add_force_source(Box::new(ConstantGravity { acceleration: g }));
         let mut w = b.build().unwrap();
-        w.step();
+        w.step().unwrap();
         let expected = g * 0.01;
         assert!(w.state(light).unwrap().velocity.abs_diff_eq(expected, EPS));
         assert!(w.state(heavy).unwrap().velocity.abs_diff_eq(expected, EPS));
@@ -696,7 +730,7 @@ mod tests {
             acceleration: DVec3::Y,
         }));
         let mut w = b.build().unwrap();
-        w.step();
+        w.step().unwrap();
         assert!(
             w.state(id)
                 .unwrap()
@@ -727,7 +761,7 @@ mod tests {
 
         let steps = 200;
         for _ in 0..steps {
-            w.step();
+            w.step().unwrap();
         }
 
         assert_eq!(w.states().len(), ids.len());
@@ -760,7 +794,7 @@ mod tests {
         let still = b.add_body(desc(1.0));
         let mut w = b.build().unwrap();
         for _ in 0..60 {
-            w.step();
+            w.step().unwrap();
         }
         assert!(
             w.state(still)
@@ -794,7 +828,7 @@ mod tests {
         });
         let mut w = b.build().unwrap();
         for _ in 0..240 {
-            w.step();
+            w.step().unwrap();
         }
         let q = w.state(id).unwrap().orientation;
         assert!((q.z - 0.5_f64.sin()).abs() < 1e-4);
