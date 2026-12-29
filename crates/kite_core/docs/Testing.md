@@ -4,7 +4,7 @@ Status: review of the current test suite. `src/constraint/**` is excluded from t
 
 ## Scope
 
-The workspace currently reports **92 passing tests** in eight inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **88 tests in six files** discussed here.
+The workspace currently reports **89 passing tests** in eight inline `#[cfg(test)]` modules. Four tests belong to the excluded constraint module, leaving **85 tests in six files** discussed here.
 
 No external `tests/` integration-test directory, compile-fail tests, property-based test framework, or mutation tests were found. The World tests are integration-style in behavior, but they still live inline with the implementation.
 
@@ -15,11 +15,11 @@ Tests are useful for detecting regressions and documenting behavior. They cannot
 | File | Tests | What the tests actually cover | Assessment |
 | --- | ---:| --- | --- |
 | `src/dynamics/gauss_seidel.rs` | 2 | Solutions of one fixed 3×3 and one fixed 6×6 linear system | Solver-related deferred coverage. Limited examples, with no convergence-edge or failure-case coverage. |
-| `src/dynamics/newton_euler.rs` | 13 | Source registration and replacement, linear acceleration, multiple sources, mass dependence, gravity, source call counts, load reset, and determinism | Good linear-behavior coverage, mixed with private-implementation assertions. |
+| `src/dynamics/newton_euler.rs` | 11 | Source registration and replacement, linear acceleration, multiple sources, mass dependence, gravity, source call counts, load reset, and determinism | Good linear-behavior coverage using observable derivative outputs. |
 | `src/system/loads.rs` | 20 | Force/torque frame conversions, rotation round-trips, lever arms, body/world frames, accumulation, and default loads | Strong pure-mathematical coverage. |
 | `src/system/properties.rs` | 18 | Per-body getters, inverse properties, mass/inertia validation, length mismatch, and empty input | Good low-level mathematical and validation coverage, with some validation gaps. |
 | `src/system/time.rs` | 11 | Frequency validation, `dt`, advancing, elapsed time, step count, monotonicity, whole seconds, and no-drift behavior | Good deterministic coverage, with some overlapping tests. |
-| `src/world.rs` | 24 | Builder validation, IDs, initial-state ordering, straight-line motion, gravity, multiple sources, body independence, rotation, derivative-accessor initialization and post-step values, multi-body buffer preservation, empty worlds, and cross-world state/derivative rejection | Useful public behavior coverage mixed with private and smoke tests. |
+| `src/world.rs` | 23 | Builder validation, IDs, initial-state ordering, straight-line motion, gravity, multiple sources, body independence, rotation, derivative-accessor initialization and post-step values, multi-body buffer preservation, empty worlds, and cross-world state/derivative rejection | Useful public behavior coverage with some remaining smoke tests. |
 
 The two Gauss–Seidel tests should not be treated as evidence of active constraint-solver or World behavior. They only demonstrate that the iterative routine finds expected solutions for two fixed systems.
 
@@ -42,6 +42,8 @@ Several tests exercise behavior rather than storage:
 - `no_sources_gives_zero_acceleration`
 - `registered_source_affects_derivative`
 - `multiple_sources_sum`
+- `setting_sources_again_replaces_the_old_ones`
+- `setting_empty_list_clears_sources`
 - `source_applies_to_every_body_with_its_own_mass`
 - `constant_gravity_gives_acceleration_g_regardless_of_mass`
 - `each_source_is_evaluated_once_per_derivative_call`
@@ -55,6 +57,7 @@ These cover useful linear-dynamics contracts. Non-identity-orientation angular a
 Useful World-level examples include:
 
 - `each_id_reads_back_its_own_initial_state`
+- `identical_descriptions_still_get_distinct_ids`
 - `property_access_is_scoped_to_the_world`
 - `no_sources_means_straight_line_motion_at_the_chosen_hz`
 - `registered_source_reaches_the_dynamics`
@@ -73,16 +76,9 @@ These tests connect construction, dynamics, integration, and public accessors in
 
 Stale-ID tests are not applicable through the safe public API: only `WorldBuilder` creates IDs, and a built world's body count cannot change.
 
-## Brittle and implementation-coupled tests
+## Avoiding implementation-coupled tests
 
-The clearest examples are:
-
-- `new_dynamics_has_no_sources`, which checks private `force_sources.len()`.
-- `setting_sources_stores_them`, which also checks private `force_sources.len()`.
-- `setting_sources_again_replaces_the_old_ones` and `setting_empty_list_clears_sources`, which mix useful behavioral assertions with private-length assertions.
-- `ids_are_sequential_from_zero`, which accesses private `world_id` and calls private `BodyId::new`.
-
-These tests can fail during a harmless internal refactor even when public behavior is unchanged. The source replacement and clearing tests already have behavioral assertions, so their private-length assertions are redundant.
+The previously identified private-field assertions in `newton_euler.rs` and `world.rs` have been removed. Source registration, replacement, and clearing are checked through derivative outputs; ID behavior is covered by distinct-ID and read-back tests. New tests should continue to favor observable behavior over storage details.
 
 Hard-coded numerical expectations are not automatically brittle. They are appropriate when they represent an intentional mathematical or numerical contract. They become brittle when they merely duplicate the current implementation without defining a stable contract.
 
@@ -135,16 +131,14 @@ Do not delete the suite wholesale. Use an incremental **keep / rewrite / remove*
 
 1. **Keep** the strong pure-mathematical, validation, and public-behavior tests.
 2. **Rewrite** weak tests with observable assertions before removing them.
-3. **Remove redundant private-field assertions** where behavioral coverage already exists.
-4. **Add direct component tests** for Euler integrators and gravity sources.
-5. **Add compile-fail tests** when restricted constructors or capabilities need enforcement.
-6. **Add analytical, convergence, and property-based checks** for numerical behavior where fixed examples are insufficient.
+3. **Add direct component tests** for Euler integrators and gravity sources.
+4. **Add compile-fail tests** when restricted constructors or capabilities need enforcement.
+5. **Add analytical, convergence, and property-based checks** for numerical behavior where fixed examples are insufficient.
 
 Examples of meaningful replacements:
 
 - Strengthen `one_bad_body_among_good_ones_fails_the_build` and `non_finite_initial_state_is_rejected` to assert their specific `PhysicsError` variants.
 - Optionally fold the focused empty-world derivative assertions into `empty_world_is_allowed` to remove overlapping smoke coverage.
-- Keep the behavioral halves of the source replacement and clearing tests while dropping private-length assertions.
-- If sequential numeric indices are not a public contract, rely on the existing distinct-ID and read-back behavior tests instead of `ids_are_sequential_from_zero`.
+
 
 The goal should be fewer implementation-coupled tests and stronger behavioral contracts, not a particular test count.

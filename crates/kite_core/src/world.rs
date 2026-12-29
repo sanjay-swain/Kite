@@ -289,7 +289,7 @@ mod tests {
     use crate::dynamics::sources::gravity_source::ConstantGravity;
     use crate::error::PhysicsError;
     use crate::system::loads::{Force, Frame, Load, Torque};
-    use crate::system::properties::{BodyId, Properties};
+    use crate::system::properties::Properties;
     use crate::system::state::{State, StateDerivative};
     use crate::world::{BodyDesc, WorldBuilder};
     use glam::{DMat3, DQuat, DVec3};
@@ -393,16 +393,6 @@ mod tests {
     }
 
     // ---------- ids ----------
-
-    #[test]
-    fn ids_are_sequential_from_zero() {
-        let mut b = WorldBuilder::new(60).unwrap();
-        let world_id = b.world_id;
-
-        assert_eq!(b.add_body(desc(1.0)), BodyId::new(world_id, 0));
-        assert_eq!(b.add_body(desc(1.0)), BodyId::new(world_id, 1));
-        assert_eq!(b.add_body(desc(1.0)), BodyId::new(world_id, 2));
-    }
 
     #[test]
     fn identical_descriptions_still_get_distinct_ids() {

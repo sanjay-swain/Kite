@@ -125,27 +125,10 @@ mod tests {
     // ---------- registration ----------
 
     #[test]
-    fn new_dynamics_has_no_sources() {
-        let d = NewtonEuler::new(3);
-        assert_eq!(d.force_sources.len(), 0);
-    }
-
-    #[test]
-    fn setting_sources_stores_them() {
-        let mut d = NewtonEuler::new(1);
-        d.set_force_sources(vec![
-            Box::new(PushAll(DVec3::X)),
-            Box::new(PushAll(DVec3::Y)),
-        ]);
-        assert_eq!(d.force_sources.len(), 2);
-    }
-
-    #[test]
     fn setting_sources_again_replaces_the_old_ones() {
         let mut d = NewtonEuler::new(1);
         d.set_force_sources(vec![Box::new(PushAll(DVec3::X))]);
         d.set_force_sources(vec![Box::new(PushAll(DVec3::Y))]);
-        assert_eq!(d.force_sources.len(), 1);
         // Only the second source is active: a = (0,1,0), not (1,1,0).
         assert!(accel_of(&mut d, 1.0).abs_diff_eq(DVec3::Y, EPS));
     }
@@ -155,7 +138,6 @@ mod tests {
         let mut d = NewtonEuler::new(1);
         d.set_force_sources(vec![Box::new(PushAll(DVec3::X))]);
         d.set_force_sources(vec![]);
-        assert_eq!(d.force_sources.len(), 0);
         assert!(accel_of(&mut d, 1.0).abs_diff_eq(DVec3::ZERO, EPS));
     }
 
