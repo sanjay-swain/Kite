@@ -40,7 +40,7 @@ The intended convention is SI units throughout `kite_core`. Units are documented
 
 - **Deferred invariant enforcement:** Structural enforcement of equal body-indexed lengths and ordering is deferred. Current `World` construction prevents resizing canonical storage through the public API, but public traits accept independent slices and mutable slices can reorder entries. Revisit before exposing the library more broadly or adding deletion, substepping, or solver scratch.
 - Defer application-facing delete-and-rebuild, snapshot, and handle-remapping convenience helpers. Before adding them, expose sufficient read-only primitives from the core and define reconstruction semantics for clock, force-source, and solver-state preservation. Complete reconstruction from `&World` is not currently generally available because force sources are moved into `dyn Dynamics`.
-- Perform a deferred, architecture-level body-frame/world-frame consistency review. Starting from the conventions in `system.md`, decide how rotational quantities must be transformed across `system`, `dynamics`, and `integrator`, including resolution of the known `NewtonEuler` torque/inertia mismatch documented in `dynamics.md`.
+- Perform the remaining architecture-level frame review for Explicit Euler quaternion kinematics and unit-quaternion enforcement, starting from the conventions in `system.md`. The `NewtonEuler` external-torque frame mismatch has been resolved and covered by non-identity regression tests.
 
 ## Future ideas
 

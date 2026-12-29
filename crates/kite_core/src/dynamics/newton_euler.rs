@@ -60,9 +60,12 @@ impl Dynamics for NewtonEuler {
         //TODO: Add constraint solver loads here
 
         for i in 0..self.loads.len() {
+            // Loads accumulate world-frame torque; Euler's equation uses body-frame quantities.
+            let torque_body = states[i].orientation.inverse() * self.loads[i].torque();
+
             state_derivatives[i].acceleration = self.loads[i].force() * properties.mass_inverse(i);
             state_derivatives[i].angular_acceleration = properties.inertia_inverse(i)
-                * (self.loads[i].torque()
+                * (torque_body
                     - states[i]
                         .angular_velocity
                         .cross(properties.inertia(i) * states[i].angular_velocity));
@@ -76,7 +79,7 @@ impl Dynamics for NewtonEuler {
 mod tests {
     use super::*;
     use crate::dynamics::sources::gravity_source::ConstantGravity;
-    use crate::system::loads::{Force, Frame};
+    use crate::system::loads::{Force, Frame, Torque};
     use glam::{DMat3, DQuat, DVec3};
     use std::cell::Cell;
     use std::rc::Rc;
@@ -100,6 +103,30 @@ mod tests {
         vec![StateDerivative::ZERO; n]
     }
 
+    fn anisotropic_props() -> Properties {
+        Properties::new(
+            vec![1.0],
+            vec![DMat3::from_diagonal(DVec3::new(1.0, 2.0, 3.0))],
+        )
+        .unwrap()
+    }
+
+    fn rotated_state(angular_velocity: DVec3) -> State {
+        State {
+            position: DVec3::ZERO,
+            velocity: DVec3::ZERO,
+            orientation: DQuat::from_axis_angle(DVec3::Z, std::f64::consts::FRAC_PI_2),
+            angular_velocity,
+        }
+    }
+
+    fn assert_vec_eq(actual: DVec3, expected: DVec3) {
+        assert!(
+            actual.abs_diff_eq(expected, EPS),
+            "expected {expected:?}, got {actual:?}"
+        );
+    }
+
     /// Test source: adds a fixed world-frame force to every body.
     struct PushAll(DVec3);
     impl ForceSource for PushAll {
@@ -112,6 +139,24 @@ mod tests {
         ) -> Result<(), PhysicsError> {
             for (load, s) in loads.iter_mut().zip(states) {
                 load.add_force(Force::new(self.0, DVec3::ZERO, Frame::World), s.orientation);
+            }
+
+            Ok(())
+        }
+    }
+
+    /// Test source: adds a fixed world-frame pure torque to every body.
+    struct PushTorque(DVec3);
+    impl ForceSource for PushTorque {
+        fn compute_loads(
+            &self,
+            _p: &Properties,
+            states: &[State],
+            _t: f64,
+            loads: &mut [Load],
+        ) -> Result<(), PhysicsError> {
+            for (load, state) in loads.iter_mut().zip(states) {
+                load.add_torque(Torque::new(self.0, Frame::World), state.orientation);
             }
 
             Ok(())
@@ -240,6 +285,43 @@ mod tests {
         .unwrap();
         assert!(out[0].acceleration.abs_diff_eq(g, EPS));
         assert!(out[1].acceleration.abs_diff_eq(g, EPS));
+    }
+
+    // ---------- rotational frame behavior ----------
+
+    #[test]
+    fn world_torque_is_transformed_to_body_frame() {
+        let mut d = NewtonEuler::new(1);
+        d.set_force_sources(vec![Box::new(PushTorque(DVec3::Y))]);
+        let p = anisotropic_props();
+        let mut out = zero_derivs(1);
+
+        d.derivative(&p, &[rotated_state(DVec3::ZERO)], 0.0, &mut out)
+            .unwrap();
+
+        assert_vec_eq(out[0].acceleration, DVec3::ZERO);
+        assert_vec_eq(out[0].angular_acceleration, DVec3::X);
+    }
+
+    #[test]
+    fn gyroscopic_term_remains_in_body_frame() {
+        let mut d = NewtonEuler::new(1);
+        let p = anisotropic_props();
+        let mut out = zero_derivs(1);
+
+        d.derivative(
+            &p,
+            &[rotated_state(DVec3::new(1.0, 1.0, 0.0))],
+            0.0,
+            &mut out,
+        )
+        .unwrap();
+
+        assert_vec_eq(out[0].acceleration, DVec3::ZERO);
+        assert_vec_eq(
+            out[0].angular_acceleration,
+            DVec3::new(0.0, 0.0, -1.0 / 3.0),
+        );
     }
 
     // ---------- scratch buffer behaviour ----------

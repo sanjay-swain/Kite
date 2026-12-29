@@ -40,9 +40,9 @@ Direct tests cover `ConstantGravity` mass scaling and `BasicEarthGravity` invers
 
 Each evaluation clears the load buffers, calls force sources in registration order, and computes linear acceleration as world-frame force times inverse mass. Caller-supplied and constraint-solver loads are not currently included.
 
-The angular calculation currently uses world-frame `Load::torque()` directly alongside body-frame inertia and angular velocity, then stores the result as body-frame angular acceleration. This mixes the frame conventions established in `system.md`.
+The angular calculation first transforms accumulated world-frame `Load::torque()` into the body frame using `states[i].orientation.inverse()`. It then computes body-frame angular acceleration as `I_body⁻¹ * (τ_body - ω_body × I_bodyω_body)`, following the frame conventions established in `system.md`.
 
-TODO: Resolve the rotational frame mismatch through the architecture-level body-frame/world-frame review tracked in `architecture.md`, rather than through an isolated `NewtonEuler` decision. Add rotational tests with non-identity orientations after the intended transformations are decided; current tests in `newton_euler.rs` do not cover this case.
+Direct tests cover external-torque transformation at non-identity orientation and verify that the gyroscopic term remains in the body frame. Explicit Euler quaternion kinematics are tracked separately in `integrator.md`.
 
 TODO: Add general finiteness checks within `Dynamics::derivative` for accumulated loads and computed accelerations, and define how NaN or infinity should be reported. The method now returns `Result`, but does not yet check every accumulated load and computed acceleration.
 
