@@ -6,14 +6,12 @@ use glam::DQuat;
 
 /// Explicit Euler integration using derivatives evaluated at the start of each
 /// step.
-pub struct ExplicitEuler {
-}
+pub struct ExplicitEuler {}
 
 impl ExplicitEuler {
     /// Creates an explicit Euler integrator.
     pub fn new() -> Self {
-        Self {
-        }
+        Self {}
     }
 }
 
@@ -52,15 +50,12 @@ impl Integrator for ExplicitEuler {
 /// Semi-implicit Euler integration for linear motion, with a Lie-group-based
 /// SO(3) orientation update. The rotational update is not semi-implicit or
 /// phase-space preserving.
-pub struct SemiImplicitEuler {
-
-}
+pub struct SemiImplicitEuler {}
 
 impl SemiImplicitEuler {
     /// Creates a semi-implicit Euler integrator.
     pub fn new() -> Self {
-        Self {
-        }
+        Self {}
     }
 }
 

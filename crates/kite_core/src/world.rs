@@ -146,7 +146,6 @@ impl World {
         Some(self.state_derivatives[index])
     }
 
-
     /// Advances states with the owned integrator and dynamics, then advances
     /// the simulation clock.
     ///

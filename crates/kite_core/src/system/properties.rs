@@ -120,7 +120,6 @@ impl Properties {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
