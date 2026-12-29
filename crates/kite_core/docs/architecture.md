@@ -11,12 +11,13 @@
 | `integrator` | Advances states over a time step using a dynamics implementation. Provides explicit and semi-implicit Euler integration. |
 | `world` | Owns simulation state and components and orchestrates fixed-step advancement. `WorldBuilder` validates configuration and constructs the world. |
 | `constraint` | Intended home for constraints, joint types, and constraint solvers. It is currently not working following a refactor and is outside the current documentation scope. |
-| `error` | Defines shared physics errors for invalid parameters or state and insufficient data. |
+| `error` | Defines shared physics errors for validation, force-source operating ranges, and fallible dynamics and integration. |
 
 ## Current design decisions
 
 - `Dynamics` separates derivative evaluation from time integration.
 - `Integrator` separates time stepping from the dynamics implementation.
+- `ForceSource::compute_loads`, `Dynamics::derivative`, `Integrator::step`, and `World::step` return `Result<(), PhysicsError>`. Errors propagate to callers, and `World` advances its clock only after successful integration.
 - `DynamicsKind` and `IntegratorKind` select implementations behind these traits.
 - Newton–Euler is currently the only and default dynamics implementation.
 - Semi-implicit Euler is the default integrator; explicit Euler is also available.
@@ -25,7 +26,7 @@
 
 ## Current library scope
 
-`kite_core` currently provides rigid-body worlds constructed through `WorldBuilder`. The builder assigns a process-local unique `u64` ID from a shared `AtomicU64`, transferred to `World` by consuming `build()`. `WorldBuilder::build` initializes `World` directly; there is no separate `World::new`. Public `BodyId` is `Copy`, with private world ID and index fields. Its constructor is restricted to `world` and its descendant tests, so other crate modules cannot fabricate arbitrary IDs. `World::state`, the property accessors, and `World::kinetic_energy` return `Option`, rejecting cross-world and stale IDs with `None`. Successful builder construction guarantees valid indices for public IDs issued to that world, so accessors direct-index after validating world identity; code inside `world` that fabricates IDs must uphold that guarantee. IDs issued by different builders are distinguished, and the current steppers preserve body count. Crate-private low-level property APIs use plain `usize` indices with documented out-of-bounds panics. No `Vec<BodyId>` registry is stored.
+`kite_core` currently provides rigid-body worlds constructed through `WorldBuilder`. The builder assigns a process-local unique `u64` ID from a shared `AtomicU64`, transferred to `World` by consuming `build()`. `WorldBuilder::build` initializes `World` directly; there is no separate `World::new`. Public `BodyId` is `Copy`, with private world ID and index fields. Its constructor is restricted to `world` and its descendant tests, so other crate modules cannot fabricate arbitrary IDs. `World::state`, the property accessors, and `World::kinetic_energy` return `Option`, rejecting cross-world IDs with `None`. Successful builder construction guarantees valid indices for public IDs issued to that world for its lifetime because its body count cannot change, so accessors direct-index after validating world identity; code inside `world` that fabricates IDs must uphold that guarantee, and out-of-range fabricated IDs may panic. IDs issued by different builders are distinguished, and the current steppers preserve body count. Crate-private low-level property APIs use plain `usize` indices with documented out-of-bounds panics. No `Vec<BodyId>` registry is stored.
 
 All `World` fields are private, with read-only clock and state access through `time()` and `states()`. This prevents component replacement through `World`, but the complete body-count and composition invariant is not yet enforced: public trait methods accept independent slices that do not encode equal lengths or consistent ordering.
 
